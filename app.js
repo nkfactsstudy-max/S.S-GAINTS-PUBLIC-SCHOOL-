@@ -40,6 +40,7 @@ function mkeys(s){var y=parseInt(s.slice(0,4),10),a=[];for(var i=0;i<12;i++){var
 function curMonthKey(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)}
 function mname(k){return MN[parseInt(k.slice(5),10)-1]}
 function elapsed(s){var y=parseInt(s.slice(0,4),10),d=new Date();var n=(d.getFullYear()-y)*12+(d.getMonth()-3)+1;return Math.max(0,Math.min(12,n))}
+function normEmail(x){var e=String(x||'').trim().toLowerCase();return /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(e)?e:''}
 function normPhone(x){var d=String(x||'').replace(/[^\d+]/g,'');if(!d)return '';var p=d.charAt(0)==='+';d=d.replace(/\D/g,'');if(!p){if(d.length===10)d='91'+d;else if(d.length===11&&d[0]==='0')d='91'+d.slice(1)}if(d.length<11||d.length>15)return '';return '+'+d}
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -256,7 +257,7 @@ function teacherView(myId,u){
   function clsSelect(id,val){var s=h('select',{id:id},h('option',{value:''},'कक्षा चुनें'),classList().map(function(c){return h('option',{value:c},c)}));s.value=val||'';return s}
 
   /* --- list tab --- */
-  function matches(st){var words=norm(filter.q).split(' ').filter(Boolean);if(!words.length)return true;var hay=norm([st.name,st.father,st.cls,st.roll,st.phone,'कक्षा '+st.cls,'रोल '+st.roll].join(' '));return words.every(function(w){return hay.indexOf(w)>=0})}
+  function matches(st){var words=norm(filter.q).split(' ').filter(Boolean);if(!words.length)return true;var hay=norm([st.name,st.father,st.cls,st.roll,st.phone,st.email,'कक्षा '+st.cls,'रोल '+st.roll].join(' '));return words.every(function(w){return hay.indexOf(w)>=0})}
   function visible(){
     return Object.keys(S.students).map(function(id){return S.students[id]}).filter(function(st){
       if(filter.cls&&st.cls!==filter.cls)return false;return matches(st)}).sort(function(a,b){var ca=classList().indexOf(a.cls),cb=classList().indexOf(b.cls);return (ca-cb)||(num(a.roll)-num(b.roll))||(a.name||'').localeCompare(b.name||'')});
@@ -310,14 +311,14 @@ function teacherView(myId,u){
     var err=h('div',{class:'sub',role:'alert'});
     var f=h('form',{onsubmit:function(e){e.preventDefault();
       var name=$('#a-name').value.trim();if(!name||!cs.value){err.textContent='नाम और कक्षा ज़रूरी हैं।';return}
-      var roll=$('#a-roll').value.trim();var p1=normPhone($('#a-phone').value),p2=normPhone($('#a-phone2').value);if(!p1){err.textContent='अभिभावक का सही फोन नंबर (10 अंक) लिखें।';return}
+      var roll=$('#a-roll').value.trim();var e1=normEmail($('#a-email').value),e2=normEmail($('#a-email2').value),ph=normPhone($('#a-phone').value);if(!e1){err.textContent='अभिभावक का सही Gmail लिखें (जैसे name@gmail.com)।';return}
       var dup=Object.keys(S.students).filter(function(i){var x=S.students[i];return x.cls===cs.value&&String(x.roll)===roll&&roll}).length;
       if(dup&&!f.dataset.ok){err.textContent='इस कक्षा और रोल का बच्चा पहले से है। फिर भी जोड़ना हो तो दोबारा "सेव करें" दबाएँ।';f.dataset.ok='1';return}
       var id=newId();var cfg=fs.read();cfg.payments=[];var o={};o[sess]=cfg;
-      var data={id:id,name:name,father:$('#a-father').value.trim(),cls:cs.value,roll:roll,phone:p1,phone2:p2,parents:[p1,p2].filter(Boolean),createdAt:new Date().toISOString(),sessions:o};
+      var data={id:id,name:name,father:$('#a-father').value.trim(),cls:cs.value,roll:roll,phone:ph,email:e1,email2:e2,parents:[e1,e2].filter(Boolean),createdAt:new Date().toISOString(),sessions:o};
       db.doc('students/'+id).set(data).then(function(){logAct('add','नया विद्यार्थी: '+name+' (कक्षा '+data.cls+', रोल '+roll+')');openStudent(id,sess)},function(){err.textContent='सेव नहीं हुआ, दोबारा कोशिश करें।'});
     }},
-      h('div',{class:'grid'},field('a-name','विद्यार्थी का नाम',{required:true}),field('a-father','पिता का नाम'),h('div',{class:'field'},h('label',{for:'a-cls'},'कक्षा'),cs),field('a-roll','रोल नंबर',{inputmode:'numeric'}),field('a-phone','अभिभावक का फोन (इसी नंबर से लॉगिन)',{inputmode:'tel',required:true}),field('a-phone2','दूसरा फोन (वैकल्पिक)',{inputmode:'tel'})),
+      h('div',{class:'grid'},field('a-name','विद्यार्थी का नाम',{required:true}),field('a-father','पिता का नाम'),h('div',{class:'field'},h('label',{for:'a-cls'},'कक्षा'),cs),field('a-roll','रोल नंबर',{inputmode:'numeric'}),field('a-email','अभिभावक का Gmail (इसी से लॉगिन)',{type:'email',inputmode:'email',required:true,autocapitalize:'off'}),field('a-email2','दूसरा Gmail (वैकल्पिक)',{type:'email',inputmode:'email',autocapitalize:'off'}),field('a-phone','फोन नंबर (WhatsApp रसीद के लिए)',{inputmode:'tel'})),
       h('details',{class:'box',style:'margin-top:12px'},h('summary',{},'फीस (सत्र '+sess+'): अपने-आप भरती है, बदलना हो तो खोलें'),fs.el),h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'सेव करें')),err);
     sheet('नया विद्यार्थी',f);setTimeout(function(){var n=$('#a-name');if(n)n.focus()},50);
   }
@@ -434,9 +435,9 @@ function teacherView(myId,u){
   function editStudent(){
     var s=S.students[openId];if(!s)return;var id=s.id,sess=openSess;var cs=clsSelect('e-cls',s.cls);
     var f=h('form',{onsubmit:function(e){e.preventDefault();var g=function(i){return $('#'+i).value.trim()};if(!g('e-name')||!cs.value)return;
-      var p1=normPhone(g('e-phone')),p2=normPhone(g('e-phone2'));if(!p1){note('सही फोन नंबर लिखें',true);return}var patch={name:g('e-name'),father:g('e-father'),cls:cs.value,roll:g('e-roll'),phone:p1,phone2:p2,parents:[p1,p2].filter(Boolean)};
+      var e1=normEmail(g('e-email')),e2=normEmail(g('e-email2')),ph=normPhone(g('e-phone'));if(!e1){note('सही Gmail लिखें',true);return}var patch={name:g('e-name'),father:g('e-father'),cls:cs.value,roll:g('e-roll'),phone:ph,email:e1,email2:e2,parents:[e1,e2].filter(Boolean)};
       db.doc('students/'+id).update(patch).then(function(){var n=Object.assign({},S.students[id],patch);S.students[id]=n;logAct('edit',s.name+' की जानकारी बदली');return syncStudent(id)}).then(function(){openStudent(id,sess)})}},
-      h('div',{class:'grid'},field('e-name','नाम',{value:s.name,required:true}),field('e-father','पिता का नाम',{value:s.father||''}),h('div',{class:'field'},h('label',{for:'e-cls'},'कक्षा'),cs),field('e-roll','रोल',{value:s.roll||''}),field('e-phone','अभिभावक का फोन',{value:s.phone||''}),field('e-phone2','दूसरा फोन',{value:s.phone2||''})),
+      h('div',{class:'grid'},field('e-name','नाम',{value:s.name,required:true}),field('e-father','पिता का नाम',{value:s.father||''}),h('div',{class:'field'},h('label',{for:'e-cls'},'कक्षा'),cs),field('e-roll','रोल',{value:s.roll||''}),field('e-email','अभिभावक का Gmail',{value:s.email||(s.parents||[])[0]||'',type:'email',autocapitalize:'off'}),field('e-email2','दूसरा Gmail',{value:s.email2||(s.parents||[])[1]||'',type:'email',autocapitalize:'off'}),field('e-phone','फोन नंबर',{value:s.phone||''})),
       h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'सेव करें'),h('button',{type:'button',onclick:function(){openStudent(id,sess)}},'वापस')));
     sheet('जानकारी बदलें',f);
   }
@@ -571,13 +572,13 @@ function renderPlanViewShared(P,sess,sch){
 }
 
 /* ================= PARENT ================= */
-function parentView(phone){
+function parentView(email){
   setRole({sub:'अभिभावक दृश्य: अपने बच्चे की फीस देखें (सिर्फ़ देखने के लिए)',chip:'अभिभावक'});
   var pub={},kids={},tab='kids',sess={},gotKids=false;
   var nav=h('div',{class:'bnav'}),main=h('div'),msg=h('div',{class:'msg',hidden:true});app.append(msg,main);document.body.append(nav);
   function note(t){msg.hidden=false;msg.textContent=t;setTimeout(function(){msg.hidden=true},6000)}
   db.doc('pub/main').onSnapshot(function(s){pub=s.exists?s.data():{};setSchool((pub.school||{}).name);render()},function(){note('फीस सूची अभी नहीं खुल रही।')});
-  db.collection('students').where('parents','array-contains',phone).onSnapshot(function(snap){kids={};snap.docs.forEach(function(d){kids[d.id]=d.data()});gotKids=true;render()},function(){gotKids=true;note('डेटा अभी नहीं खुल रहा। थोड़ी देर बाद देखें।');render()});
+  db.collection('students').where('parents','array-contains',email).onSnapshot(function(snap){kids={};snap.docs.forEach(function(d){kids[d.id]=d.data()});gotKids=true;render()},function(){gotKids=true;note('डेटा अभी नहीं खुल रहा। थोड़ी देर बाद देखें।');render()});
   tickers.push(render);
   function render(){
     nav.textContent='';[['kids','मेरे बच्चे'],['plan','फीस सूची']].forEach(function(t){nav.append(h('button',{class:tab===t[0]?'on':'',onclick:function(){tab=t[0];render()}},t[1]))});
@@ -585,7 +586,7 @@ function parentView(phone){
     if(tab==='plan'){drawPlan();return}
     if(!gotKids){main.append(h('div',{class:'empty'},'लोड हो रहा है…'));return}
     var ids=Object.keys(kids).sort(function(a,b){return (kids[a].name||'').localeCompare(kids[b].name||'')});
-    if(!ids.length){main.append(h('div',{class:'empty'},'आपके नंबर '+phone+' से कोई बच्चा जुड़ा नहीं है। स्कूल से कहें कि बच्चे के साथ यही फोन नंबर दर्ज करें।'));return}
+    if(!ids.length){main.append(h('div',{class:'empty'},'आपके Gmail '+email+' से कोई बच्चा जुड़ा नहीं है। स्कूल से कहें कि बच्चे के साथ यही Gmail दर्ज करें।'));return}
     ids.forEach(function(id){drawKid(id,kids[id])});
   }
   function drawPlan(){
@@ -613,28 +614,19 @@ function parentView(phone){
 
 /* ================= LOGIN + BOOT ================= */
 function loginScreen(FB){
-  setRole({sub:'फोन नंबर से लॉगिन करें',chip:''});
-  var phone=h('input',{id:'lg-phone',type:'tel',inputmode:'tel',placeholder:'10 अंक का मोबाइल नंबर',autocomplete:'tel'});
-  var code=h('input',{id:'lg-code',inputmode:'numeric',maxlength:'6',placeholder:'6 अंक का कोड',autocomplete:'one-time-code'});
+  setRole({sub:'Google (Gmail) से लॉगिन करें',chip:''});
   var err=h('div',{class:'sub',role:'alert',style:'margin-top:8px'});
-  var send=h('button',{class:'primary',id:'send-otp',type:'button'},'OTP भेजें');
-  var go=h('button',{class:'primary',type:'button'},'लॉगिन करें');
-  var step2=h('div',{hidden:true},h('div',{class:'field',style:'margin-top:10px'},h('label',{for:'lg-code'},'SMS में आया कोड'),code),h('div',{class:'actions'},go,h('button',{type:'button',onclick:function(){step2.hidden=true;send.disabled=false}},'नंबर बदलें')));
+  var btn=h('button',{class:'primary',type:'button',id:'g-login'},'Google से लॉगिन करें');
   function why(e){var c=(e&&e.code)||'';
-    if(c==='auth/invalid-phone-number')return 'फोन नंबर सही नहीं है।';
-    if(c==='auth/too-many-requests')return 'बहुत बार कोशिश हो गई। कुछ देर बाद दोबारा करें।';
-    if(c==='auth/quota-exceeded')return 'आज की SMS सीमा पूरी हो गई। कल दोबारा कोशिश करें।';
-    if(c==='auth/invalid-verification-code')return 'कोड गलत है।';
-    if(c==='auth/code-expired')return 'कोड की समय सीमा खत्म हो गई। नया OTP मँगाएँ।';
+    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return 'लॉगिन बीच में बंद हो गया। दोबारा दबाएँ।';
+    if(c==='auth/popup-blocked')return 'ब्राउज़र ने पॉपअप रोक दिया। पॉपअप की अनुमति देकर दोबारा दबाएँ।';
+    if(c==='auth/network-request-failed')return 'इंटरनेट नहीं चल रहा।';
+    if(c==='auth/unauthorized-domain')return 'यह वेबसाइट Firebase में अनुमति सूची में नहीं है।';
+    if(c==='auth/operation-not-allowed')return 'Google लॉगिन Firebase में चालू नहीं है।';
     return 'नहीं हो सका ('+(c||'अज्ञात')+')। दोबारा कोशिश करें।'}
-  send.addEventListener('click',function(){
-    var p=normPhone(phone.value);if(!p){err.textContent='सही मोबाइल नंबर लिखें।';return}
-    err.textContent='';send.disabled=true;send.textContent='भेज रहे हैं…';
-    FB.sendOtp(p,'send-otp').then(function(){step2.hidden=false;send.textContent='OTP फिर भेजें';send.disabled=false;code.focus();err.textContent='SMS का इंतज़ार करें।'},function(e){send.disabled=false;send.textContent='OTP भेजें';err.textContent=why(e)});
-  });
-  go.addEventListener('click',function(){err.textContent='';go.disabled=true;FB.verifyOtp(code.value.trim()).then(function(){},function(e){go.disabled=false;err.textContent=why(e)})});
-  app.append(h('div',{class:'box'},h('h2',{},'फीस डायरी में आपका स्वागत है'),h('div',{class:'sub'},'शिक्षक और अभिभावक, दोनों अपने रजिस्टर्ड फोन नंबर से लॉगिन करें। एक बार लॉगिन के बाद यह फोन याद रखेगा।'),
-    h('div',{class:'field',style:'margin-top:12px'},h('label',{for:'lg-phone'},'मोबाइल नंबर'),phone),h('div',{class:'actions'},send),step2,err));
+  btn.addEventListener('click',function(){err.textContent='';btn.disabled=true;FB.signIn().then(function(){},function(e){btn.disabled=false;err.textContent=why(e)})});
+  app.append(h('div',{class:'box'},h('h2',{},'फीस डायरी में आपका स्वागत है'),h('div',{class:'sub'},'शिक्षक और अभिभावक, दोनों अपने Gmail से लॉगिन करें। अभिभावक वही Gmail इस्तेमाल करें जो स्कूल में बच्चे के साथ दर्ज है। एक बार लॉगिन के बाद यह फोन याद रखेगा।'),
+    h('div',{class:'actions',style:'margin-top:12px'},btn),err));
 }
 (async function(){
   var FB=await window.fbReady;db=FB.db;var started=false;
@@ -644,7 +636,7 @@ function loginScreen(FB){
     if(started)return;
     if(!user){app.textContent='';loginScreen(FB);return}
     started=true;app.textContent='';lo.hidden=false;
-    FB.isTeacher(user.phone).then(function(t){if(t)teacherView(user.phone,u);else parentView(user.phone)},function(){setRole({sub:'लॉगिन हुआ पर डेटा नहीं खुला',chip:''});app.append(h('div',{class:'empty'},'इंटरनेट देखें और पेज दोबारा खोलें।'))});
+    FB.isTeacher(user.email).then(function(t){if(t)teacherView(user.email,u);else parentView(user.email)},function(){setRole({sub:'लॉगिन हुआ पर डेटा नहीं खुला',chip:''});app.append(h('div',{class:'empty'},'इंटरनेट देखें और पेज दोबारा खोलें।'))});
   });
 })();
 })();

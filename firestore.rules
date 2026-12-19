@@ -2,15 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() { return request.auth != null && request.auth.token.phone_number != null; }
-    function phone()    { return request.auth.token.phone_number; }
+    function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }
+    function me()       { return request.auth.token.email.lower(); }
     function isTeacher() {
-      return signedIn() && exists(/databases/$(database)/documents/teachers/$(phone()));
+      return signedIn() && exists(/databases/$(database)/documents/teachers/$(me()));
     }
 
     // शिक्षकों की सूची: सिर्फ़ Firebase कंसोल से बदलती है
     match /teachers/{p} {
-      allow get: if signedIn() && phone() == p;
+      allow get: if signedIn() && me() == p;
       allow list: if isTeacher();
       allow write: if false;
     }
@@ -27,7 +27,7 @@ service cloud.firestore {
 
     // विद्यार्थी: शिक्षक सब देखे और बदले। अभिभावक सिर्फ़ अपने नंबर वाले बच्चे देखे।
     match /students/{id} {
-      allow read: if isTeacher() || (signedIn() && phone() in resource.data.parents);
+      allow read: if isTeacher() || (signedIn() && me() in resource.data.parents);
       allow create, update, delete: if isTeacher();
     }
 

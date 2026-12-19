@@ -1,6 +1,6 @@
 // Firebase से जुड़ने वाली परत। ऐप का बाकी कोड app.js में है।
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, addDoc, query, orderBy, limit, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -64,25 +64,20 @@ function colRef(path, cons = []) {
 }
 const db = { doc: docRef, collection: (p) => colRef(p) };
 
-let verifier = null, confirmation = null;
 const FB = {
   db,
-  onAuth(cb) { onAuthStateChanged(auth, (u) => cb(u && u.phoneNumber ? { phone: u.phoneNumber } : null)); },
-  async sendOtp(phone, buttonId) {
-    if (verifier) { try { verifier.clear(); } catch (e) {} verifier = null; }
-    verifier = new RecaptchaVerifier(auth, buttonId, { size: "invisible" });
-    confirmation = await signInWithPhoneNumber(auth, phone, verifier);
-  },
-  async verifyOtp(code) {
-    if (!confirmation) throw { code: "auth/code-expired" };
-    await confirmation.confirm(code);
+  onAuth(cb) { onAuthStateChanged(auth, (u) => cb(u && u.email && u.emailVerified ? { email: u.email.toLowerCase() } : null)); },
+  async signIn() {
+    const p = new GoogleAuthProvider();
+    p.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(auth, p);
   },
   signOut: () => signOut(auth),
-  async isTeacher(phone) {
-    try { return (await getDoc(doc(fs, "teachers/" + phone))).exists(); } catch (e) { return false; }
+  async isTeacher(email) {
+    try { return (await getDoc(doc(fs, "teachers/" + email))).exists(); } catch (e) { return false; }
   },
-  async teacherName(phone) {
-    try { const s = await getDoc(doc(fs, "teachers/" + phone)); return s.exists() ? (s.data().name || phone) : phone; } catch (e) { return phone; }
+  async teacherName(email) {
+    try { const s = await getDoc(doc(fs, "teachers/" + email)); return s.exists() ? (s.data().name || email) : email; } catch (e) { return email; }
   }
 };
 window.__fbResolve(FB);
