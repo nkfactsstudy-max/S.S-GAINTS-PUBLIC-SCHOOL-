@@ -26,7 +26,26 @@ function h(tag,attrs){
 function num(x){var n=Number(x);return isFinite(n)?n:0}
 function money(n){return '₹'+num(n).toLocaleString('en-IN')}
 function pad(n,w){return String(n).padStart(w||2,'0')}
-function today(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+/* ---- trusted clock: the server's time, not the phone's ---- */
+var clockOff=0,clockWrong=false,clockSynced=false;
+function nowMs(){return Date.now()+clockOff}
+function nowD(){return new Date(nowMs())}
+function syncClock(){
+  var t0=Date.now();
+  return fetch(location.href.split('#')[0].split('?')[0],{method:'HEAD',cache:'no-store'}).then(function(r){
+    var t1=Date.now(),sv=Date.parse(r.headers.get('Date')||'');
+    if(!isFinite(sv))throw new Error('nodate');
+    clockOff=sv+500-(t0+t1)/2;clockSynced=true;clockWrong=Math.abs(clockOff)>120000;window.dispatchEvent(new Event('clocksync'));
+    try{localStorage.setItem('fd-off',String(clockOff))}catch(e){}
+  }).catch(function(){try{var o=Number(localStorage.getItem('fd-off'));if(isFinite(o)&&!clockSynced)clockOff=o}catch(e){}});
+}
+var clockReady=Promise.race([syncClock(),new Promise(function(r){setTimeout(r,2500)})]);
+setInterval(function(){syncClock().then(showClockWarn)},300000);
+function showClockWarn(){var w=document.getElementById('clockwarn');
+  if(!clockWrong){if(w)w.remove();return}
+  if(!w){w=document.createElement('div');w.id='clockwarn';w.className='msg bad';w.setAttribute('role','alert');document.body.insertBefore(w,document.body.firstChild)}
+  w.textContent='Your phone\'s date or time is wrong. The app is using the correct time from the server. Please turn on Automatic date & time in your phone Settings.'}
+function today(){var d=nowD();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function fmtDate(s){if(!s)return '';var p=String(s).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s}
 function fmtTime(iso){try{var d=new Date(iso);return pad(d.getHours())+':'+pad(d.getMinutes())}catch(e){return ''}}
 function clone(o){return JSON.parse(JSON.stringify(o==null?null:o))}
@@ -34,12 +53,12 @@ function newCode(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=new Uint8Array(6);
 function newId(){var a='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return Array.prototype.map.call(b,function(x){return a[x%a.length]}).join('')}
 function norm(s){return String(s==null?'':s).toLowerCase().replace(/\s+/g,' ').trim()}
 var MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
-function curSession(){return String(new Date().getFullYear())}
+function curSession(){return String(nowD().getFullYear())}
 function nextSession(s){return String(parseInt(s.slice(0,4),10)+1)}
 function mkeys(s){var y=parseInt(s.slice(0,4),10),a=[],st=String(s).length>4?3:0;for(var i=0;i<12;i++){var m=(st+i)%12;a.push((y+(st+i>=12?1:0))+'-'+pad(m+1))}return a}
-function curMonthKey(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)}
+function curMonthKey(){var d=nowD();return d.getFullYear()+'-'+pad(d.getMonth()+1)}
 function mname(k){return MN[parseInt(k.slice(5),10)-1]}
-function elapsed(s){var y=parseInt(s.slice(0,4),10),d=new Date(),st=String(s).length>4?3:0;var n=(d.getFullYear()-y)*12+(d.getMonth()-st)+1;return Math.max(0,Math.min(12,n))}
+function elapsed(s){var y=parseInt(s.slice(0,4),10),d=nowD(),st=String(s).length>4?3:0;var n=(d.getFullYear()-y)*12+(d.getMonth()-st)+1;return Math.max(0,Math.min(12,n))}
 function normEmail(x){var e=String(x||'').trim().toLowerCase();return /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(e)?e:''}
 function normPhone(x){var d=String(x||'').replace(/[^\d+]/g,'');if(!d)return '';var p=d.charAt(0)==='+';d=d.replace(/\D/g,'');if(!p){if(d.length===10)d='91'+d;else if(d.length===11&&d[0]==='0')d='91'+d.slice(1)}if(d.length<11||d.length>15)return '';return '+'+d}
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
@@ -176,7 +195,7 @@ function setSchool(n){if(n){$('#school-name').textContent=n;try{document.title=n
 var STD=['Play Group','Nursery','LKG','UKG'].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(function(n){return 'Class '+n}));
 function clsRank(n){var i=STD.indexOf(n);return i<0?100:i}
 function sortCls(l){return l.map(function(x,i){return [x,i]}).sort(function(p,q){var a=clsRank(typeof p[0]==='string'?p[0]:p[0].n),b=clsRank(typeof q[0]==='string'?q[0]:q[0].n);return a-b||p[1]-q[1]}).map(function(p){return p[0]})}
-function todayLine(){var d=new Date(),t='';try{t=d.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}catch(e){t=today().slice(0,7)}
+function todayLine(){var d=nowD(),t='';try{t=d.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}catch(e){t=today().slice(0,7)}
   return h('div',{class:'todaybar'},h('b',{},'Today: '+t),h('span',{},'Current session '+curSession()))}
 function downloadFile(name,data){var t=/\.pdf$/.test(name)?'application/pdf':/\.json$/.test(name)?'application/json':'text/csv';var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:t}));a.download=name;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}
 function receiptDownload(st,sess,p,school,cfg,btn,say){
@@ -184,17 +203,17 @@ function receiptDownload(st,sess,p,school,cfg,btn,say){
   receiptPdf(st,sess,p,school,cfg).then(function(buf){downloadFile('receipt-'+String(p.receipt||'x').replace(/[^A-Za-z0-9-]/g,'')+'-'+(st.roll||'x')+'.pdf',buf);say('Receipt downloaded.')},
     function(e){say('Could not create the receipt'+(e&&e.message==='pdf-lib'?' (PDF tool did not load, check internet)':'')+'.')}).then(function(){btn.disabled=false;btn.textContent=old});
 }
-/* live clock: follows the phone's own date and time */
+/* live clock: server-corrected, not the phone's own clock */
 (function(){
   var el=$('#clock'),lastDay=today();
   function tick(){
-    var d=new Date(),ds='',ts='';
+    var d=nowD(),ds='',ts='';
     try{ds=d.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long',year:'numeric'});ts=d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}
     catch(e){ds=today();ts=pad(d.getHours())+':'+pad(d.getMinutes())}
     el.textContent='';el.append(h('b',{},ts),ds);
     if(today()!==lastDay){lastDay=today();tickers.forEach(function(f){try{f()}catch(e){}})}
   }
-  tick();setInterval(tick,20000);
+  tick();setInterval(tick,5000);window.addEventListener('clocksync',tick);
 })();
 
 /* ================= TEACHER ================= */
@@ -240,7 +259,7 @@ function teacherView(myId,u){
     if(['arc','log','bk'].indexOf(tab)>=0)main.prepend(h('button',{class:'small',style:'margin-bottom:10px',onclick:function(){tab='more';renderTab(true)}},'← Back'));
   }
   /* --- writing helpers --- */
-  function logAct(action,text){return db.collection('log').add({at:new Date().toISOString(),by:myId,action:action,text:text}).catch(function(){})}
+  function logAct(action,text){return db.collection('log').add(Object.assign({at:nowD().toISOString(),by:myId,action:action,text:text},db.serverTs?{sat:db.serverTs()}:{})).catch(function(){})}
   function upsert(path,patch){var r=db.doc(path);return r.get().then(function(s){return s.exists?r.update(patch):r.set(patch)})}
   function syncStudent(){return Promise.resolve()}
   function saveSessCfg(sid,sess,cfg){var o={};o[sess]=cfg;return db.doc('students/'+sid).update({sessions:o}).then(function(){var st=clone(S.students[sid]);st.sessions=st.sessions||{};st.sessions[sess]=Object.assign({},st.sessions[sess],cfg);S.students[sid]=st;return syncStudent(sid)})}
@@ -356,7 +375,7 @@ function teacherView(myId,u){
       var dup=Object.keys(S.students).filter(function(i){var x=S.students[i];return x.cls===cs.value&&String(x.roll)===roll&&roll}).length;
       if(dup&&!f.dataset.ok){err.textContent='A student with this class and roll already exists. Press "Save" again to add anyway.';f.dataset.ok='1';return}
       var id=newId();var o={};
-      var data={id:id,name:name,father:$('#a-father').value.trim(),cls:cs.value,roll:roll,phone:ph,email:e1,email2:e2,parents:[e1,e2].filter(Boolean),createdAt:new Date().toISOString(),sessions:o};
+      var data={id:id,name:name,father:$('#a-father').value.trim(),cls:cs.value,roll:roll,phone:ph,email:e1,email2:e2,parents:[e1,e2].filter(Boolean),createdAt:nowD().toISOString(),sessions:o};
       db.doc('students/'+id).set(data).then(function(){logAct('add','New student: '+name+' ('+data.cls+', Roll '+roll+')');openStudent(id,sess)},function(){err.textContent='Could not save, please try again.'});
     }},
       h('div',{class:'grid'},field('a-name','Student name',{required:true}),field('a-father','Father\'s name'),h('div',{class:'field'},h('label',{for:'a-cls'},'Class'),cs),field('a-roll','Roll number',{inputmode:'numeric'}),field('a-email','Parent\'s Gmail (used to log in)',{type:'email',inputmode:'email',required:true,autocapitalize:'off'}),field('a-email2','Second Gmail (optional)',{type:'email',inputmode:'email',autocapitalize:'off'}),field('a-phone','Phone number (for WhatsApp receipt)',{inputmode:'tel'})),
@@ -476,7 +495,7 @@ function teacherView(myId,u){
       e.preventDefault();var a=num(amt.value);if(!(a>0)){err.textContent='Enter an amount.';return}
       var al=computeAlloc(a),months=al.months,alloc=al.alloc,dueTxt=dueLines(al).join(' · ');
       var hl=headDefs.filter(function(d){return headsSel[d[0]]}).map(function(d){return d[1]});
-      var p={id:newId(),date:date.value||today(),ts:new Date().toISOString(),amount:a,months:months,alloc:alloc,heads:hl,mode:mode.value,receipt:rc.value.trim(),note:note.value.trim()||dueTxt.split(' · ').filter(function(x){return /due$/.test(x)}).join(' · '),total:c.total,balance:c.total-c.paid-a};
+      var p={id:newId(),date:date.value||today(),ts:nowD().toISOString(),amount:a,months:months,alloc:alloc,heads:hl,mode:mode.value,receipt:rc.value.trim(),note:note.value.trim()||dueTxt.split(' · ').filter(function(x){return /due$/.test(x)}).join(' · '),total:c.total,balance:c.total-c.paid-a};
       var cfg=clone(cfgOf(s));cfg.payments=(cfg.payments||[]).concat([p]);err.textContent='';
       saveSessCfg(s.id,openSess,cfg).then(function(){
         var auto='R'+pad(num(S.settings.nextReceipt)||1,4);
@@ -492,7 +511,7 @@ function teacherView(myId,u){
       h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'Record payment')),err);
     return f;
   }
-  function voidPay(id,sess,pid){var s=S.students[id],cfg=clone((s.sessions||{})[sess]);var p=(cfg.payments||[]).filter(function(x){return x.id===pid})[0];if(!p)return;p.void=true;p.voidAt=new Date().toISOString();
+  function voidPay(id,sess,pid){var s=S.students[id],cfg=clone((s.sessions||{})[sess]);var p=(cfg.payments||[]).filter(function(x){return x.id===pid})[0];if(!p)return;p.void=true;p.voidAt=nowD().toISOString();
     saveSessCfg(id,sess,cfg).then(function(){logAct('void',s.name+' · '+money(p.amount)+'\'s receipt '+(p.receipt||'')+' cancelled (record kept safe)');refreshSheet()})}
   function doReceipt(s,sess,p,btn){
     var old=btn.textContent;btn.disabled=true;btn.textContent='Preparing…';
@@ -510,7 +529,7 @@ function teacherView(myId,u){
   }
   function archiveStudent(){
     var s=S.students[openId];if(!s)return;var id=s.id;
-    var copy=Object.assign({},clone(s),{archivedAt:new Date().toISOString(),archivedBy:myId});
+    var copy=Object.assign({},clone(s),{archivedAt:nowD().toISOString(),archivedBy:myId});
     db.doc('archive/'+id).set(copy).then(function(){return db.doc('students/'+id).delete()}).then(function(){logAct('archive',s.name+' sent to Archive');closeSheet();note('Moved to Archive. You can bring back from there.')},function(){note('Could not archive.',true)});
   }
   /* --- fee list (plan) tab --- */
@@ -563,7 +582,7 @@ function teacherView(myId,u){
     P.transport=(P.transport||[]).filter(function(d){return String(d.name||'').trim()}).map(function(d){return {id:d.id,name:String(d.name).trim(),amount:num(d.amount)}});
     P.ym=num(P.ym)||11;P.tm=num(P.tm)||12;
     var d=diffPlan(planFor(planSess),P),sessKey=planSess;
-    var patch={school:sch,plans:{}};patch.plans[sessKey]=P;patch.updatedAt=new Date().toISOString();
+    var patch={school:sch,plans:{}};patch.plans[sessKey]=P;patch.updatedAt=nowD().toISOString();
     upsert('pub/main',patch).then(function(){planDraft=null;logAct('plan','Fee list '+sessKey+' saved'+(d.length?': '+d.slice(0,15).join('; ')+(d.length>15?' …':''):''));note('List saved.');renderTab(true)},function(){err.textContent='Could not save, please try again.'});
   }
   function renderPlanView(P,sess,draft){return renderPlanViewShared(P,sess,school())}
@@ -604,8 +623,8 @@ function teacherView(myId,u){
   }
   function saveFile(name,data){return new Promise(function(res,rej){try{var t=/\.pdf$/.test(name)?'application/pdf':/\.json$/.test(name)?'application/json':'text/csv';var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:t}));a.download=name;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);res()}catch(e){rej(e)}})}
   function doBackup(btn){
-    var data={app:'fee-diary',v:2,at:new Date().toISOString(),settings:S.settings,pub:S.pub,students:S.students,archive:S.archive};
-    btn.disabled=true;saveFile('fee-diary-backup-'+today()+'.json',JSON.stringify(data)).then(function(){return upsert('settings/main',{lastBackup:new Date().toISOString()})}).then(function(){logAct('backup','Backup taken');note('Backup saved.')},function(e){if(!e||e.code!=='declined')note('Backup failed.',true)}).then(function(){btn.disabled=false});
+    var data={app:'fee-diary',v:2,at:nowD().toISOString(),settings:S.settings,pub:S.pub,students:S.students,archive:S.archive};
+    btn.disabled=true;saveFile('fee-diary-backup-'+today()+'.json',JSON.stringify(data)).then(function(){return upsert('settings/main',{lastBackup:nowD().toISOString()})}).then(function(){logAct('backup','Backup taken');note('Backup saved.')},function(e){if(!e||e.code!=='declined')note('Backup failed.',true)}).then(function(){btn.disabled=false});
   }
   function doCsv(btn){
     var rows=[['Name','Father','Class','Roll','Phone','Session','Total fee','Paid','Pending','Date','Amount','Heads/months','Mode','Receipt','Cancel']];
@@ -707,7 +726,7 @@ function loginScreen(FB){
     h('div',{class:'actions',style:'margin-top:12px'},btn),err));
 }
 (async function(){
-  var FB=await window.fbReady;db=FB.db;var started=false;
+  var FB=await window.fbReady;db=FB.db;var started=false;await clockReady;showClockWarn();
   var u={profiles:function(ids){ids=[].concat(ids);var o={};return Promise.all(ids.map(function(i){return FB.teacherName(i).then(function(n){o[i]={id:i,name:n||i}})})).then(function(){return o})}};
   var lo=$('#logout');lo.addEventListener('click',function(){FB.signOut().then(function(){location.reload()})});
   FB.onAuth(function(user){

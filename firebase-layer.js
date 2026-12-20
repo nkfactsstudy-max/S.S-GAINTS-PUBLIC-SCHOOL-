@@ -1,7 +1,7 @@
 // Firebase से जुड़ने वाली परत। ऐप का बाकी कोड app.js में है।
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, addDoc, query, orderBy, limit, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, addDoc, serverTimestamp, query, orderBy, limit, where, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBMNK57rlACGe1WSM2sQcNOER5RR3WWG_o",
@@ -62,7 +62,7 @@ function colRef(path, cons = []) {
   };
   return q;
 }
-const db = { doc: docRef, collection: (p) => colRef(p) };
+const db = { doc: docRef, collection: (p) => colRef(p), serverTs: () => serverTimestamp() };
 
 const FB = {
   db,
