@@ -1,26 +1,28 @@
 <!doctype html>
 <html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>स्कूल फीस डायरी</title>
-<meta name="theme-color" content="#2b4acb"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&display=swap">
+<meta name="theme-color" content="#3730a3"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="modulepreload" href="firebase-layer.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js"><link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&display=swap"></noscript>
 <script>window.fbReady=new Promise(function(r){window.__fbResolve=r});</script>
 <style>
 body{margin:0}[hidden]{display:none!important}img{max-width:100%}
 /* Layout: ruled-paper diary. One centered column, red margin rule on the header, ledger rows and tables. */
 :root{
-  --paper:#f4f6fb; --card:#ffffff; --ink:#1d2540; --muted:#5d6580; --line:#dfe3ee;
-  --blue:#2b4acb; --blue-ink:#ffffff; --margin:#d4483b; --ok:#1f7a4d; --ok-bg:#e3f4ea;
+  --paper:#f2f3fb; --card:#ffffff; --ink:#1d2540; --muted:#5d6580; --line:#dfe3ee;
+  --blue:#4338ca; --blue-ink:#ffffff; --margin:#e0475b; --g1:#3730a3; --g2:#0e8fa6; --tint:#e9e8fc; --tint2:#fff1dc; --teal:#0e8fa6; --ok:#1f7a4d; --ok-bg:#e3f4ea;
   --warn:#9a5b00; --warn-bg:#fdf0d5; --bad:#b3261e; --bad-bg:#fde7e5; --shadow:rgba(29,37,64,.14);
   --font-body:'Mukta','Noto Sans Devanagari',system-ui,sans-serif;
   --font-head:'Mukta','Noto Sans Devanagari',system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --paper:#12172a; --card:#1b2240; --ink:#e8ebf7; --muted:#9aa3c4; --line:#2c3558;
-  --blue:#7d95ff; --blue-ink:#0f1630; --margin:#ff7a6b; --ok:#6fd3a0; --ok-bg:#16382a;
+  --blue:#8b8cff; --blue-ink:#0f1630; --margin:#ff7a8c; --g1:#2a2680; --g2:#0b6f82; --tint:#262a55; --tint2:#3a2d17; --teal:#4fd1e6; --ok:#6fd3a0; --ok-bg:#16382a;
   --warn:#f0b95a; --warn-bg:#3b2d10; --bad:#ff8f86; --bad-bg:#431c1a; --shadow:rgba(0,0,0,.5); color-scheme:dark}}
 :root[data-theme="dark"]{
   --paper:#12172a; --card:#1b2240; --ink:#e8ebf7; --muted:#9aa3c4; --line:#2c3558;
-  --blue:#7d95ff; --blue-ink:#0f1630; --margin:#ff7a6b; --ok:#6fd3a0; --ok-bg:#16382a;
+  --blue:#8b8cff; --blue-ink:#0f1630; --margin:#ff7a8c; --g1:#2a2680; --g2:#0b6f82; --tint:#262a55; --tint2:#3a2d17; --teal:#4fd1e6; --ok:#6fd3a0; --ok-bg:#16382a;
   --warn:#f0b95a; --warn-bg:#3b2d10; --bad:#ff8f86; --bad-bg:#431c1a; --shadow:rgba(0,0,0,.5); color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--paper);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.5;
@@ -113,16 +115,52 @@ details>summary{cursor:pointer;font-weight:600;padding:6px 0}
 .checks label.ck{border:1px solid var(--line);border-radius:99px;padding:6px 12px;background:var(--paper)}
 @media (max-width:700px){.sheet-bg{padding:0}.sheet{border-radius:0;min-height:100%;margin-top:0;border:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---- रंगीन, साफ़ रूप ---- */
+.wrap{padding-top:max(12px,env(safe-area-inset-top,0px))}
+header{background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;border-radius:18px;padding:16px 16px 14px;margin-bottom:14px;box-shadow:0 8px 20px -8px var(--shadow);position:relative;overflow:hidden}
+header::after{content:"";position:absolute;right:-30px;top:-40px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.1);pointer-events:none}
+header h1{color:#fff;font-size:1.3rem}
+header .sub,header .clock{color:rgba(255,255,255,.85)}header .clock b{color:#fff}
+header .chip{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)}
+header button.small{background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4)}
+.logo{width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex:none}
+.hl{display:flex;gap:12px;align-items:center;min-width:0}
+button.primary{background:linear-gradient(135deg,var(--g1),var(--g2));border:0;box-shadow:0 4px 12px -4px var(--shadow)}
+.tile{border:0;position:relative;overflow:hidden}
+.tile.t0{background:var(--tint);color:var(--blue)}.tile.t0 b{color:var(--blue)}
+.tile.t1{background:var(--ok-bg);color:var(--ok)}.tile.t1 b{color:var(--ok)}
+.tile.t2{background:var(--bad-bg);color:var(--bad)}.tile.t2 b{color:var(--bad)}
+.tile span{color:inherit;opacity:.85;font-weight:600}
+.srow{border:0;border-left:5px solid var(--line);box-shadow:0 2px 8px -4px var(--shadow)}
+.srow.s-ok{border-left-color:var(--ok)}.srow.s-bad{border-left-color:var(--bad)}.srow.s-part{border-left-color:var(--warn)}
+.av{background:var(--avc,var(--blue));color:#fff}
+.box{border:0;box-shadow:0 2px 10px -5px var(--shadow)}
+.bnav{border-top:0;box-shadow:0 -6px 20px -10px var(--shadow)}
+.bnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:.8rem}
+.bnav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.bnav button.on{background:var(--tint);color:var(--blue)}
+.fab{background:linear-gradient(135deg,#f97316,#e0475b);border:0;color:#fff;box-shadow:0 8px 18px -6px rgba(224,71,91,.6)}
+.chips button.on,.tabs button.on,.sess button.on{background:linear-gradient(135deg,var(--g1),var(--g2));border:0;color:#fff}
+.search{border:2px solid var(--tint);background:var(--card)}
+.search:focus{border-color:var(--blue)}
+.m-ok{background:var(--ok);color:#fff}
+.m-part{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn)!important}
+.m-bad{background:var(--bad-bg);color:var(--bad)}
+.splash{display:flex;flex-direction:column;align-items:center;gap:12px;padding:60px 10px;color:var(--muted)}
+.spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--tint);border-top-color:var(--blue);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+th{background:var(--tint);color:var(--blue)}
+.tot td{border-top:2px solid var(--blue);color:var(--blue)}
 </style></head><body>
 <div class="wrap">
   <header>
-    <div><h1 id="school-name">स्कूल फीस डायरी</h1><div class="sub" id="role-sub">लोड हो रहा है…</div></div>
+    <div class="hl"><div class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 3 3 6 3s6-1.5 6-3v-4.5"/></svg></div><div style="min-width:0"><h1 id="school-name">स्कूल फीस डायरी</h1><div class="sub" id="role-sub">लोड हो रहा है…</div></div></div>
     <div><div class="clock" id="clock" aria-live="off"></div><div style="text-align:right;margin-top:4px"><span class="chip" id="role-chip" hidden></span> <button class="small" id="logout" hidden>बाहर निकलें</button></div></div>
   </header>
-  <div id="app"></div>
+  <div id="app"><div class="splash"><div class="spin"></div>लोड हो रहा है…</div></div>
 </div>
 <div id="sheet-root"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script type="module" src="firebase-layer.js"></script>
 <script src="app.js"></script>
 </body></html>

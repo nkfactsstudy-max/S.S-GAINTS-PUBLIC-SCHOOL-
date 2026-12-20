@@ -117,10 +117,21 @@ function paymentsTable(c,extra){
   return h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},['तारीख','राशि','विवरण','रसीद',extra?'':null].filter(function(x){return x!=null}).map(function(x,i){return h('th',{class:i===1?'num':''},x)}))),tb));
 }
 
+/* ---------- look: icons, colours ---------- */
+var ICONS={list:'<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+ plan:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+ kids:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'};
+function ico(k){var s=document.createElement('span');s.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[k]||'')+'</svg>';return s.firstChild}
+var AVC=['#4338ca','#0e8fa6','#e0475b','#d97706','#7c3aed','#059669','#db2777','#2563eb'];
+function avColor(n){var x=0,s=String(n||'?');for(var i=0;i<s.length;i++)x=(x*31+s.charCodeAt(i))>>>0;return AVC[x%AVC.length]}
+var pdfLoading=null;
+function ensurePdf(){if(window.jspdf)return Promise.resolve();if(pdfLoading)return pdfLoading;
+  pdfLoading=new Promise(function(ok,no){var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';s.onload=ok;s.onerror=function(){pdfLoading=null;no(new Error('pdf-lib'))};document.head.appendChild(s)});return pdfLoading}
+
 /* ---------- receipt as PDF ---------- */
 function wrapText(ctx,text,maxW){var words=String(text).split(' '),lines=[],cur='';words.forEach(function(w){var t=cur?cur+' '+w:w;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=w}else cur=t});if(cur)lines.push(cur);return lines}
 async function receiptPdf(st,sess,p,school,cfg){
-  if(!window.jspdf)throw new Error('pdf-lib');
+  await ensurePdf();if(!window.jspdf)throw new Error('pdf-lib');
   try{await document.fonts.load('700 30px Mukta');await document.fonts.load('400 24px Mukta')}catch(e){}
   var W=1260,H=888,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');
   x.fillStyle='#fff';x.fillRect(0,0,W,H);
@@ -187,7 +198,7 @@ function teacherView(myId,u){
     TABS.forEach(function(t){
       var n=(t[0]==='more'&&bkDue)?'!':0;
       var on=tab===t[0]||(t[0]==='more'&&['arc','log','bk'].indexOf(tab)>=0);
-      nav.append(h('button',{class:on?'on':'',onclick:function(){tab=t[0];renderNav();renderTab(true)}},t[1],n?h('span',{class:'badge'},n):null));
+      nav.append(h('button',{class:on?'on':'',onclick:function(){tab=t[0];renderNav();renderTab(true)}},ico(t[0]),h('span',{},t[1]),n?h('span',{class:'badge'},n):null));
     });
   }
   function note(t,bad){msg.hidden=false;msg.className='msg'+(bad?' bad':'');msg.textContent=t;clearTimeout(note.t);note.t=setTimeout(function(){msg.hidden=true},6000)}
@@ -288,7 +299,7 @@ function teacherView(myId,u){
     var v=visible(),tot=0,paid=0;
     v.forEach(function(st){var c=calc((st.sessions||{})[filter.session],filter.session);tot+=c.total;paid+=c.paid});
     var tiles=h('div',{class:'tiles'});
-    [[v.length,'विद्यार्थी'],[money(paid),'जमा'],[money(Math.max(tot-paid,0)),'बाकी']].forEach(function(t){tiles.append(h('div',{class:'tile'},h('b',{},t[0]),h('span',{},t[1])))});
+    [[v.length,'विद्यार्थी'],[money(paid),'जमा'],[money(Math.max(tot-paid,0)),'बाकी']].forEach(function(t,ix){tiles.append(h('div',{class:'tile t'+ix},h('b',{},t[0]),h('span',{},t[1])))});
     listBox.append(tiles);
     if(!v.length){listBox.append(h('div',{class:'empty'},Object.keys(S.students).length?'कोई विद्यार्थी नहीं मिला। खोज बदलकर देखें।':'अभी कोई विद्यार्थी नहीं है। नीचे "+ विद्यार्थी जोड़ें" दबाकर पहला नाम लिखें।'));return}
     v.forEach(function(st){
@@ -296,8 +307,8 @@ function teacherView(myId,u){
       if(!c.configured)right=h('span',{class:'pill p-warn'},'फीस तय नहीं');
       else if(c.due<=0)right=h('span',{class:'pill p-ok'},'पूरी जमा');
       else right=[h('b',{class:c.dueNow>0?'bad':''},money(c.due)),h('span',{class:'sub'},'बाकी')];
-      listBox.append(h('button',{class:'srow',onclick:function(){openStudent(st.id,filter.session)}},
-        h('div',{class:'av'},(st.name||'?').trim().charAt(0)),
+      listBox.append(h('button',{class:'srow '+(!c.configured?'s-part':c.due<=0?'s-ok':c.dueNow>0?'s-bad':'s-part'),onclick:function(){openStudent(st.id,filter.session)}},
+        h('div',{class:'av',style:'--avc:'+avColor(st.name)},(st.name||'?').trim().charAt(0)),
         h('div',{class:'mid'},h('div',{class:'nm'},st.name),h('div',{class:'sub'},'कक्षा '+(st.cls||'-')+(st.roll?' · रोल '+st.roll:'')+(st.father?' · '+st.father:''))),
         h('div',{class:'amt'},right)));
     });
@@ -342,7 +353,7 @@ function teacherView(myId,u){
   function refreshSheet(){
     var s=S.students[openId];if(!s){closeSheet();return}if(!sheetEls.head)return;
     sheetEls.head.textContent='';
-    sheetEls.head.append(h('div',{},'कक्षा '+(s.cls||'-')+(s.roll?' · रोल '+s.roll:'')),s.father?h('div',{class:'sub'},'पिता: '+s.father+(s.phone?' · फोन '+s.phone:'')):null);
+    sheetEls.head.append(h('div',{},'कक्षा '+(s.cls||'-')+(s.roll?' · रोल '+s.roll:'')),s.father?h('div',{class:'sub'},'पिता: '+s.father+(s.phone?' · फोन '+s.phone:'')):'');
     sheetEls.par.textContent='';
     var keys=Object.keys(s.sessions||{});if(keys.indexOf(openSess)<0)keys.push(openSess);keys.sort().reverse();
     sheetEls.sess.textContent='';
@@ -352,7 +363,7 @@ function teacherView(myId,u){
     var cfg=cfgOf(s),c=calc(cfg,openSess),st=statusOf(c);
     sheetEls.sum.textContent='';
     sheetEls.sum.append(h('div',{class:'tiles'},
-      h('div',{class:'tile'},h('b',{},money(c.total)),h('span',{},'कुल फीस')),h('div',{class:'tile'},h('b',{},money(c.paid)),h('span',{},'जमा')),h('div',{class:'tile'},h('b',{},money(Math.max(c.due,0))),h('span',{},'बाकी'))),
+      h('div',{class:'tile t0'},h('b',{},money(c.total)),h('span',{},'कुल फीस')),h('div',{class:'tile t1'},h('b',{},money(c.paid)),h('span',{},'जमा')),h('div',{class:'tile t2'},h('b',{},money(Math.max(c.due,0))),h('span',{},'बाकी'))),
       h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+st[1]},st[0])));
     sheetEls.fee.textContent='';sheetEls.fee.append(h('h2',{},'फीस का हिसाब'));
     if(c.configured){sheetEls.fee.append(lineTable(c));var mg=monthGrid(openSess,c);if(mg)sheetEls.fee.append(mg)}
@@ -595,7 +606,7 @@ function parentView(email){
   db.collection('students').where('parents','array-contains',email).onSnapshot(function(snap){kids={};snap.docs.forEach(function(d){kids[d.id]=d.data()});gotKids=true;render()},function(){gotKids=true;note('डेटा अभी नहीं खुल रहा। थोड़ी देर बाद देखें।');render()});
   tickers.push(render);
   function render(){
-    nav.textContent='';[['kids','मेरे बच्चे'],['plan','फीस सूची']].forEach(function(t){nav.append(h('button',{class:tab===t[0]?'on':'',onclick:function(){tab=t[0];render()}},t[1]))});
+    nav.textContent='';[['kids','मेरे बच्चे'],['plan','फीस सूची']].forEach(function(t){nav.append(h('button',{class:tab===t[0]?'on':'',onclick:function(){tab=t[0];render()}},ico(t[0]),h('span',{},t[1])))});
     main.textContent='';
     if(tab==='plan'){drawPlan();return}
     if(!gotKids){main.append(h('div',{class:'empty'},'लोड हो रहा है…'));return}
@@ -617,7 +628,7 @@ function parentView(email){
     if(!keys.length){card.append(h('div',{class:'empty',style:'margin-top:10px'},'अभी कोई फीस दर्ज नहीं है।'));main.append(card);return}
     var tabs=h('div',{class:'sess',style:'margin-top:10px'});keys.forEach(function(s){tabs.append(h('button',{class:s===cur?'on':'',onclick:function(){sess[sid]=s;render()}},'सत्र '+s))});card.append(tabs);
     var cfg=k.sessions[cur],c=calc(cfg,cur),stt=statusOf(c);c.allPays=(cfg.payments||[]);
-    card.append(h('div',{class:'tiles'},h('div',{class:'tile'},h('b',{},money(c.total)),h('span',{},'कुल फीस')),h('div',{class:'tile'},h('b',{},money(c.paid)),h('span',{},'जमा')),h('div',{class:'tile'},h('b',{},money(Math.max(c.due,0))),h('span',{},'बाकी'))),
+    card.append(h('div',{class:'tiles'},h('div',{class:'tile t0'},h('b',{},money(c.total)),h('span',{},'कुल फीस')),h('div',{class:'tile t1'},h('b',{},money(c.paid)),h('span',{},'जमा')),h('div',{class:'tile t2'},h('b',{},money(Math.max(c.due,0))),h('span',{},'बाकी'))),
       h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+stt[1]},stt[0])));
     if(c.configured){card.append(lineTable(c));var mg=monthGrid(cur,c);if(mg)card.append(mg)}else card.append(h('div',{class:'empty'},'इस सत्र की फीस अभी तय नहीं हुई।'));
     card.append(h('h3',{},'जमा का इतिहास'),paymentsTable(c));
