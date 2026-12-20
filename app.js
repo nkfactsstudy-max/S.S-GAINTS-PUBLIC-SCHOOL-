@@ -1,7 +1,7 @@
 "use strict";
 (function(){
 var SEED={school:{name:'S.S Giants Public School',address:'Mathiyapur Chowk, Bhojpur',director:'Avinash Kumar',phones:'7079866794 | 9693103141'},plans:{'2027-28':{ym:11,tm:12,
-classes:[{n:'Play Group',reg:400,monthly:400,books:null},{n:'Nursery',reg:400,monthly:400,books:1600},{n:'LKG',reg:400,monthly:400,books:1700},{n:'UKG',reg:400,monthly:400,books:1800},{n:'Class 1',reg:500,monthly:500,books:2200},{n:'Class 2',reg:500,monthly:500,books:2300},{n:'Class 3',reg:500,monthly:500,books:2400},{n:'Class 4',reg:500,monthly:700,books:2600},{n:'Class 5',reg:500,monthly:700,books:3000},{n:'Class 6',reg:600,monthly:700,books:null},{n:'Class 7',reg:600,monthly:800,books:null},{n:'Class 8',reg:600,monthly:800,books:null}],
+classes:[{n:'Play Group',reg:400,monthly:400,books:null},{n:'Nursery',reg:400,monthly:400,books:null},{n:'LKG',reg:400,monthly:400,books:null},{n:'UKG',reg:400,monthly:400,books:null},{n:'Class 1',reg:500,monthly:500,books:null},{n:'Class 2',reg:500,monthly:500,books:null},{n:'Class 3',reg:500,monthly:500,books:null},{n:'Class 4',reg:500,monthly:700,books:null},{n:'Class 5',reg:500,monthly:700,books:null},{n:'Class 6',reg:600,monthly:700,books:null},{n:'Class 7',reg:600,monthly:800,books:null},{n:'Class 8',reg:600,monthly:800,books:null}],
 dress:[{id:'d1',name:'School Dress Single Dress',amount:900},{id:'d2',name:'Tie + Belt',amount:200},{id:'d3',name:'Lower + T-Shirt Sports Dress',amount:700},{id:'d4',name:'I-Card',amount:200}],
 transport:[{id:'v1',name:'Devuwar',amount:500},{id:'v2',name:'Kushre',amount:500},{id:'v3',name:'Bardiha',amount:500},{id:'v4',name:'Kholpur',amount:400},{id:'v5',name:'Dihri',amount:500},{id:'v6',name:'Jamuaoo',amount:600},{id:'v7',name:'Jogta',amount:400},{id:'v8',name:'Jahanpur',amount:500},{id:'v9',name:'Ramdihal Tola',amount:400},{id:'v10',name:'Salempur',amount:500},{id:'v11',name:'Partapur',amount:300},{id:'v12',name:'Mathiyapur',amount:300},{id:'v13',name:'Cheta Tola',amount:400},{id:'v14',name:'Akhgaon Ban',amount:500},{id:'v15',name:'Jalpura',amount:500}]}}};
 "use strict";
@@ -260,18 +260,18 @@ function teacherView(myId,u){
         iDisc=h('input',{type:'number',min:'0',id:idp+'disc',value:cfg.discount||''});
     function fill(){
       var cr=classRow(plan,getCls());
-      iReg.value=sel.reg&&cr?num(cr.reg):0;iBooks.value=sel.books&&cr?num(cr.books):0;iMon.value=cr?num(cr.monthly):0;
+      iReg.value=sel.reg&&cr?num(cr.reg):0;iBooks.value=cfg.lines?num(L.books):0;iMon.value=cr?num(cr.monthly):0;
       var v=(plan.transport||[]).filter(function(x){return x.id===sel.village})[0];iTr.value=v?num(v.amount):0;
     }
-    function onTick(){sel.reg=ckReg.checked;sel.books=ckBooks.checked;sel.village=vil.value;sel.dress=ckDress.filter(function(c){return c.checked}).map(function(c){return c.dataset.did});fill()}
+    function onTick(){sel.reg=ckReg.checked;sel.books=false;sel.village=vil.value;sel.dress=ckDress.filter(function(c){return c.checked}).map(function(c){return c.dataset.did});fill()}
     [ckReg,ckBooks,vil].concat(ckDress).forEach(function(c){c.addEventListener('change',onTick)});
     if(!cfg.lines)fill();
     var el=h('div',{},
       !planFor(sess)?h('div',{class:'msg'},'Session '+sess+' fee list is not ready yet. Create it in the "Fee list" tab and the rates will fill in automatically. Until then you can type amounts by hand.'):null,
       h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:idp+'mode'},'Payment method'),mode),h('div',{class:'field'},h('label',{for:idp+'vil'},'Transport (village)'),vil)),
-      h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),h('label',{class:'ck'},ckBooks,'Books'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name)})),
+      h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name)})),
       h('div',{class:'grid'},
-        h('div',{class:'field'},h('label',{for:idp+'reg'},'Registration ₹'),iReg),h('div',{class:'field'},h('label',{for:idp+'books'},'Books ₹'),iBooks),
+        h('div',{class:'field'},h('label',{for:idp+'reg'},'Registration ₹'),iReg),
         h('div',{class:'field'},h('label',{for:idp+'mon'},'Monthly fee ₹'),iMon),h('div',{class:'field'},h('label',{for:idp+'tr'},'Transport ₹/month'),iTr),
         h('div',{class:'field'},h('label',{for:idp+'disc'},'Discount ₹ (deducted from total)'),iDisc),h('div',{class:'field'},h('label',{for:idp+'start'},'Fee starts from month'),startSel)),
       h('div',{class:'sub'},'If the admission is in the middle of the session, choose that month. Fee for earlier months will not show as pending.'),
@@ -413,7 +413,7 @@ function teacherView(myId,u){
     var s=S.students[id],cfg=(s.sessions||{})[sess];if(!cfg)return;var plan=planFor(sess);if(!plan)return;
     var sel=cfg.sel||{reg:true,books:true,dress:[],village:''};var cr=classRow(plan,s.cls)||{};
     var v=(plan.transport||[]).filter(function(x){return x.id===sel.village})[0];
-    var n=Object.assign({},cfg,{lines:{reg:sel.reg?num(cr.reg):0,books:sel.books?num(cr.books):0,monthly:num(cr.monthly),transport:v?num(v.amount):0,village:v?v.name:'',
+    var n=Object.assign({},cfg,{lines:{reg:sel.reg?num(cr.reg):0,books:num((cfg.lines||{}).books),monthly:num(cr.monthly),transport:v?num(v.amount):0,village:v?v.name:'',
       dress:(plan.dress||[]).filter(function(d){return sel.dress.indexOf(d.id)>=0}).map(function(d){return {id:d.id,name:d.name,amount:num(d.amount)}}),ym:num(plan.ym)||11,tm:num(plan.tm)||12}});
     saveSessCfg(id,sess,n).then(function(){logAct('fee-reapply',s.name+' · session '+sess+' new list rates applied');refreshSheet()});
   }
@@ -508,12 +508,12 @@ function teacherView(myId,u){
       return h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px'},sel,
         h('button',{class:'small primary',onclick:function(){if(!sel.value)return;if(sel.value==='__other'){P.classes=P.classes||[];P.classes.push({n:'',reg:0,monthly:0,books:null});renderPlan()}else add(sel.value)}},'+ Add class'),
         h('button',{class:'small',onclick:function(){STD.forEach(function(n){if(!have[n])(P.classes=P.classes||[]).push({n:n,reg:0,monthly:0,books:null})});P.classes=sortCls(P.classes);renderPlan()}},'Add all (Play Group to Class 12)'))}
-    var cRows=(P.classes||[]).map(function(c,i){return h('tr',{},h('td',{},rowInput(c,'n','text','110px')),h('td',{},rowInput(c,'reg','number','70px')),h('td',{},rowInput(c,'monthly','number','70px')),h('td',{class:'num'},h('span',{},money(num(c.monthly)*(num(P.ym)||11)))),h('td',{},rowInput(c,'books','number','70px')),h('td',{},h('button',{class:'small danger',onclick:function(){P.classes.splice(i,1);renderPlan()}},'×')))});
+    var cRows=(P.classes||[]).map(function(c,i){return h('tr',{},h('td',{},rowInput(c,'n','text','110px')),h('td',{},rowInput(c,'reg','number','70px')),h('td',{},rowInput(c,'monthly','number','70px')),h('td',{class:'num'},h('span',{},money(num(c.monthly)*(num(P.ym)||11)))),h('td',{},h('button',{class:'small danger',onclick:function(){P.classes.splice(i,1);renderPlan()}},'×')))});
     var dRows=(P.dress||[]).map(function(d,i){return h('tr',{},h('td',{},rowInput(d,'name','text','180px')),h('td',{},rowInput(d,'amount','number','80px')),h('td',{},h('button',{class:'small danger',onclick:function(){P.dress.splice(i,1);renderPlan()}},'×')))});
     var tRows=(P.transport||[]).map(function(d,i){return h('tr',{},h('td',{},rowInput(d,'name','text','150px')),h('td',{},rowInput(d,'amount','number','80px')),h('td',{},h('button',{class:'small danger',onclick:function(){P.transport.splice(i,1);renderPlan()}},'×')))});
     var ym=h('input',{id:'ym',type:'number',min:'1',max:'12',value:P.ym||11,oninput:function(e){P.ym=Number(e.target.value)||11}});
     main.append(h('div',{class:'box'},h('h2',{},'Class-wise fee'),h('div',{class:'field',style:'max-width:260px;margin-bottom:8px'},h('label',{for:'ym'},'Months of fee on yearly payment'),ym),
-      tbl(['Class','Registration ₹','Monthly ₹','Yearly ₹','Books ₹',''],cRows),h('div',{class:'actions'},addClassBox())),
+      tbl(['Class','Registration ₹','Monthly ₹','Yearly ₹',''],cRows),h('div',{class:'actions'},addClassBox())),
       h('div',{class:'box'},h('h2',{},'Dress list'),tbl(['Item','Amount ₹',''],dRows),h('div',{class:'actions'},h('button',{class:'small',onclick:function(){P.dress=P.dress||[];P.dress.push({id:'d'+newId().slice(0,5),name:'',amount:0});renderPlan()}},'+ Add item'))),
       h('div',{class:'box'},h('h2',{},'Transport (village-wise, per month)'),tbl(['Village','Amount ₹/month',''],tRows),h('div',{class:'actions'},h('button',{class:'small',onclick:function(){P.transport=P.transport||[];P.transport.push({id:'v'+newId().slice(0,5),name:'',amount:0});renderPlan()}},'+ Add village'))));
     var err=h('div',{class:'sub',role:'alert'});
@@ -609,8 +609,6 @@ function renderPlanViewShared(P,sess,sch){
   if((P.classes||[]).length){
     box.append(h('h3',{},'Fee list '+sess),tbl(['Class','Registration ₹','Monthly ₹','Yearly ('+ym+' months) ₹'],P.classes.map(function(c){return h('tr',{},h('td',{},c.n),h('td',{class:'num'},money(c.reg)),h('td',{class:'num'},money(c.monthly)),h('td',{class:'num'},money(num(c.monthly)*ym)))})),
       h('div',{class:'sub'},'Registration is charged once at admission. If paid yearly in one go, '+(12-ym)+' months\' fee is waived.'));
-    var bk=P.classes.filter(function(c){return c.books!=null&&c.books!==''});
-    if(bk.length)box.append(h('h3',{},'Books list'),tbl(['Class','Books ₹'],bk.map(function(c){return h('tr',{},h('td',{},c.n),h('td',{class:'num'},money(c.books)))})));
   }
   if((P.dress||[]).length){var tot=P.dress.reduce(function(a,d){return a+num(d.amount)},0);box.append(h('h3',{},'Dress list'),tbl(['Item','Amount ₹'],P.dress.map(function(d){return h('tr',{},h('td',{},d.name),h('td',{class:'num'},money(d.amount)))}).concat([h('tr',{class:'tot'},h('td',{},'Total'),h('td',{class:'num'},money(tot)))])))}
   if((P.transport||[]).length)box.append(h('h3',{},'Transport (per month)'),tbl(['Village','Amount ₹'],P.transport.map(function(d){return h('tr',{},h('td',{},d.name),h('td',{class:'num'},money(d.amount)))})));
