@@ -605,13 +605,18 @@ function renderPlanViewShared(P,sess,sch){
   var box=h('div');
   if(!P||!(P.classes||[]).length&&!(P.dress||[]).length&&!(P.transport||[]).length){box.append(h('div',{class:'empty'},'This session\'s fee list has not been added yet.'));return box}
   var ym=num(P.ym)||11;
-  function tbl(head,rows){return h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},head.map(function(x,i){return h('th',{class:i>0&&x.indexOf('₹')>=0?'num':''},x)}))),h('tbody',{},rows)))}
+  function sec(title,sub,g1,g2,body){return h('section',{class:'sec'},h('div',{class:'sec-h',style:'--s1:'+g1+';--s2:'+g2},h('b',{},title),sub?h('span',{},sub):null),h('div',{class:'sec-b'},body))}
   if((P.classes||[]).length){
-    box.append(h('h3',{},'Fee list '+sess),tbl(['Class','Registration ₹','Monthly ₹','Yearly ('+ym+' months) ₹'],P.classes.map(function(c){return h('tr',{},h('td',{},c.n),h('td',{class:'num'},money(c.reg)),h('td',{class:'num'},money(c.monthly)),h('td',{class:'num'},money(num(c.monthly)*ym)))})),
-      h('div',{class:'sub'},'Registration is charged once at admission. If paid yearly in one go, '+(12-ym)+' months\' fee is waived.'));
+    var cards=P.classes.map(function(c,ix){var col=AVC[ix%AVC.length];
+      return h('div',{class:'ccard',style:'--cc:'+col},h('div',{class:'cn'},c.n),
+        h('div',{class:'kv'},h('span',{},'Registration'),h('b',{},money(c.reg))),
+        h('div',{class:'kv'},h('span',{},'Monthly'),h('b',{},money(c.monthly))),
+        h('div',{class:'kv big'},h('span',{},'Yearly'),h('b',{},money(num(c.monthly)*ym))))});
+    box.append(sec('Class-wise fee','Session '+sess,'#3730a3','#0e8fa6',[h('div',{class:'cgrid'},cards),h('div',{class:'sub',style:'margin-top:8px'},'Registration is charged once at admission. Yearly = '+ym+' months\' fee; if paid yearly in one go, '+(12-ym)+' months\' fee is waived.')]));
   }
-  if((P.dress||[]).length){var tot=P.dress.reduce(function(a,d){return a+num(d.amount)},0);box.append(h('h3',{},'Dress list'),tbl(['Item','Amount ₹'],P.dress.map(function(d){return h('tr',{},h('td',{},d.name),h('td',{class:'num'},money(d.amount)))}).concat([h('tr',{class:'tot'},h('td',{},'Total'),h('td',{class:'num'},money(tot)))])))}
-  if((P.transport||[]).length)box.append(h('h3',{},'Transport (per month)'),tbl(['Village','Amount ₹'],P.transport.map(function(d){return h('tr',{},h('td',{},d.name),h('td',{class:'num'},money(d.amount)))})));
+  if((P.dress||[]).length){var tot=P.dress.reduce(function(s,d){return s+num(d.amount)},0);
+    box.append(sec('Dress list','','#7c3aed','#db2777',h('div',{class:'cgrid'},P.dress.map(function(d,ix){return h('div',{class:'icard',style:'--cc:'+['#7c3aed','#db2777','#2563eb','#d97706','#059669','#e0475b'][ix%6]},h('span',{},d.name),h('b',{},money(d.amount)))}).concat([h('div',{class:'icard total'},h('span',{},'Total'),h('b',{},money(tot)))]))))}
+  if((P.transport||[]).length)box.append(sec('Transport','Per month','#d97706','#e0475b',h('div',{class:'cgrid'},P.transport.map(function(d,ix){return h('div',{class:'icard',style:'--cc:'+AVC[(ix+2)%AVC.length]},h('span',{},d.name),h('b',{},money(d.amount)))}))));
   if(sch&&(sch.director||sch.phones))box.append(h('p',{class:'sub'},[sch.director?'Director: '+sch.director:'',sch.phones?'Contact: '+sch.phones:''].filter(Boolean).join(' · ')));
   return box;
 }
