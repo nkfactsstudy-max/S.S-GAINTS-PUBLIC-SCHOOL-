@@ -54,7 +54,8 @@ function calc(cfg,sess){
   var ym=num(L.ym)||11,tm=num(L.tm)||12;
   var reg=num(L.reg),books=num(L.books),monthly=num(L.monthly),tr=num(L.transport);
   var dress=(L.dress||[]).reduce(function(a,d){return a+num(d.amount)},0);
-  var tuition=mode==='yearly'?monthly*ym:monthly*12,transport=tr*tm,disc=num(cfg.discount);
+  var mk0=mkeys(sess),si=Math.max(mk0.indexOf(cfg.startMonth),0),nm=12-si,tmEff=Math.max(tm-si,0);
+  var tuition=mode==='yearly'?monthly*ym:monthly*nm,transport=tr*tmEff,disc=num(cfg.discount);
   var total=Math.max(reg+books+dress+tuition+transport-disc,0);
   var pays=(cfg.payments||[]).filter(function(p){return !p.void});
   var paid=pays.reduce(function(a,p){return a+num(p.amount)},0);
@@ -62,8 +63,8 @@ function calc(cfg,sess){
   pays.forEach(function(p){if(p.alloc){Object.keys(p.alloc).forEach(function(m){mpaid[m]=(mpaid[m]||0)+num(p.alloc[m])})}else{(p.months||[]).forEach(function(m){mpaid[m]=Math.max(mpaid[m]||0,md||1)})}});
   var months={};Object.keys(mpaid).forEach(function(m){if(md>0?mpaid[m]>=md:mpaid[m]>0)months[m]=1});
   var el=elapsed(sess),dueNow=0;
-  if(el>0){var must=reg+books+dress-disc+(mode==='yearly'?tuition:monthly*el)+tr*Math.min(el,tm);dueNow=Math.max(must-paid,0)}
-  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,mpaid:mpaid,md:md,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
+  if(el>0){var must=reg+books+dress-disc+(mode==='yearly'?tuition:monthly*Math.max(el-si,0))+tr*Math.min(Math.max(el-si,0),tmEff);dueNow=Math.max(must-paid,0)}
+  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,mpaid:mpaid,md:md,start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
 }
 function statusOf(c){
   if(!c.configured)return ['फीस तय नहीं','p-warn'];
@@ -76,8 +77,8 @@ function lineTable(c){
   if(c.reg)rows.push(['रजिस्ट्रेशन (एक बार)',c.reg]);
   if(c.books)rows.push(['किताबें',c.books]);
   (L.dress||[]).forEach(function(d){rows.push(['ड्रेस: '+d.name,num(d.amount)])});
-  if(c.monthly)rows.push([c.mode==='yearly'?'सालाना फीस ('+c.ym+' महीने × '+money(c.monthly)+')':'मासिक फीस (12 महीने × '+money(c.monthly)+')',c.tuition]);
-  if(c.tr)rows.push(['ट्रांसपोर्ट'+(L.village?' – '+L.village:'')+' ('+c.tm+' महीने × '+money(c.tr)+')',c.transport]);
+  if(c.monthly)rows.push([c.mode==='yearly'?'सालाना फीस ('+c.ym+' महीने × '+money(c.monthly)+')':'मासिक फीस ('+c.nm+' महीने × '+money(c.monthly)+')',c.tuition]);
+  if(c.tr)rows.push(['ट्रांसपोर्ट'+(L.village?' – '+L.village:'')+' ('+c.tmEff+' महीने × '+money(c.tr)+')',c.transport]);
   if(c.disc)rows.push(['छूट',-c.disc]);
   var tb=h('tbody');
   rows.forEach(function(r){tb.append(h('tr',{},h('td',{},r[0]),h('td',{class:'num'},r[1]<0?'− '+money(-r[1]):money(r[1]))))});
@@ -91,7 +92,8 @@ function monthGrid(sess,c){
   mkeys(sess).forEach(function(k){
     var cls,txt;
     var mp=num(c.mpaid[k]),left=Math.max(c.md-mp,0);
-    if(c.months[k]){cls='m-ok';txt='जमा ✓'}
+    if(k<c.start&&!mp){cls='m-na';txt='दाखिले से पहले'}
+    else if(c.months[k]){cls='m-ok';txt='जमा ✓'}
     else if(mp>0){cls='m-part';txt=money(mp)+' जमा · '+money(left)+' बाकी'}
     else if(k<cur){cls='m-bad';txt=c.md?money(c.md)+' बाकी':'बाकी'}
     else if(k===cur){cls='m-now';txt='इस महीने'}
@@ -236,6 +238,7 @@ function teacherView(myId,u){
   function feeSetup(getCls,sess,cfg,idp){
     cfg=cfg||{};var L=cfg.lines||{};var plan=planFor(sess)||{};
     var sel={reg:cfg.sel?cfg.sel.reg:true,books:cfg.sel?cfg.sel.books:true,dress:(cfg.sel&&cfg.sel.dress)||[],village:(cfg.sel&&cfg.sel.village)||''};
+    var startSel=h('select',{id:idp+'start'},mkeys(sess).map(function(k,ix){return h('option',{value:k},mname(k)+' '+k.slice(0,4))}));startSel.value=mkeys(sess).indexOf(cfg.startMonth)>=0?cfg.startMonth:mkeys(sess)[0];
     var mode=h('select',{id:idp+'mode'},h('option',{value:'monthly'},'मासिक भुगतान (12 महीने)'),h('option',{value:'yearly'},'सालाना भुगतान ('+(num(plan.ym)||11)+' महीने की फीस)'));mode.value=cfg.mode==='yearly'?'yearly':'monthly';
     var ckReg=h('input',{type:'checkbox',id:idp+'cr'});ckReg.checked=!!sel.reg;
     var ckBooks=h('input',{type:'checkbox',id:idp+'cb'});ckBooks.checked=!!sel.books;
@@ -259,12 +262,13 @@ function teacherView(myId,u){
       h('div',{class:'grid'},
         h('div',{class:'field'},h('label',{for:idp+'reg'},'रजिस्ट्रेशन ₹'),iReg),h('div',{class:'field'},h('label',{for:idp+'books'},'किताबें ₹'),iBooks),
         h('div',{class:'field'},h('label',{for:idp+'mon'},'मासिक फीस ₹'),iMon),h('div',{class:'field'},h('label',{for:idp+'tr'},'ट्रांसपोर्ट ₹/माह'),iTr),
-        h('div',{class:'field'},h('label',{for:idp+'disc'},'छूट ₹ (कुल में से घटेगी)'),iDisc)),
+        h('div',{class:'field'},h('label',{for:idp+'disc'},'छूट ₹ (कुल में से घटेगी)'),iDisc),h('div',{class:'field'},h('label',{for:idp+'start'},'फीस किस महीने से शुरू'),startSel)),
+      h('div',{class:'sub'},'नया दाखिला बीच सत्र में हुआ हो तो उसी महीने को चुनें। उससे पहले के महीनों की फीस बाकी नहीं दिखेगी।'),
       h('div',{class:'sub'},'दरें सूची से अपने-आप भरती हैं। चाहें तो किसी रकम को हाथ से बदल सकते हैं।'));
     return {el:el,refill:function(){onTick()},read:function(){
       onTick();var dr=(plan.dress||[]).filter(function(d){return sel.dress.indexOf(d.id)>=0}).map(function(d){return {id:d.id,name:d.name,amount:num(d.amount)}});
       var v=(plan.transport||[]).filter(function(x){return x.id===sel.village})[0];
-      return {mode:mode.value,discount:num(iDisc.value),sel:{reg:sel.reg,books:sel.books,dress:sel.dress.slice(),village:sel.village},
+      return {mode:mode.value,startMonth:startSel.value,discount:num(iDisc.value),sel:{reg:sel.reg,books:sel.books,dress:sel.dress.slice(),village:sel.village},
         lines:{reg:num(iReg.value),books:num(iBooks.value),monthly:num(iMon.value),transport:num(iTr.value),village:v?v.name:'',dress:dr,ym:num(plan.ym)||11,tm:num(plan.tm)||12}};
     }};
   }
@@ -413,7 +417,7 @@ function teacherView(myId,u){
     var headDefs=[['reg','रजिस्ट्रेशन',c.reg],['books','किताबें',c.books],['dress','ड्रेस',c.dress],['tuition',c.mode==='yearly'?'सालाना फीस':'मासिक फीस',c.monthly],['transport','ट्रांसपोर्ट',c.tr]].filter(function(x){return x[2]>0});
     function suggest(){
       var a=0,mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0);
-      if(mh>0&&!Object.keys(ticks).some(function(k){return ticks[k]})){var fk=mkeys(openSess).filter(function(k){return !c.months[k]})[0];if(fk){ticks[fk]=true;var fc=document.getElementById('pm-'+fk);if(fc)fc.checked=true}}
+      if(mh>0&&!Object.keys(ticks).some(function(k){return ticks[k]})){var fk=mkeys(openSess).filter(function(k){return k>=c.start&&!c.months[k]})[0];if(fk){ticks[fk]=true;var fc=document.getElementById('pm-'+fk);if(fc)fc.checked=true}}
       if(headsSel.reg)a+=c.reg;if(headsSel.books)a+=c.books;if(headsSel.dress)a+=c.dress;
       if(headsSel.tuition&&c.mode==='yearly')a+=c.tuition;
       Object.keys(ticks).filter(function(k){return ticks[k]}).forEach(function(k){a+=Math.max(mh-num(c.mpaid[k]),0)});
@@ -421,7 +425,7 @@ function teacherView(myId,u){
     }
     var heads=h('div',{class:'checks'},headDefs.map(function(d){var ck=h('input',{type:'checkbox',id:'ph-'+d[0],onchange:function(){headsSel[d[0]]=ck.checked;suggest()}});ck.checked=!!headsSel[d[0]];return h('label',{class:'ck'},ck,d[1]+' ('+money(d[2])+')')}));
     var mg=null;
-    if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){var paid=!!c.months[k],mp=num(c.mpaid[k]);var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':(mp>0?' ('+money(Math.max(c.md-mp,0))+' बाकी)':''))))})}
+    if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){if(k<c.start&&!c.mpaid[k])return;var paid=!!c.months[k],mp=num(c.mpaid[k]);var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':(mp>0?' ('+money(Math.max(c.md-mp,0))+' बाकी)':''))))})}
     var f=h('form',{class:'box',onsubmit:function(e){
       e.preventDefault();var a=num(amt.value);if(!(a>0)){err.textContent='राशि लिखें।';return}
       var months=Object.keys(ticks).filter(function(k){return ticks[k]}).sort();
@@ -429,7 +433,7 @@ function teacherView(myId,u){
       var other=(headsSel.reg?c.reg:0)+(headsSel.books?c.books:0)+(headsSel.dress?c.dress:0)+(headsSel.tuition&&c.mode==='yearly'?c.tuition:0);
       var rem=headDefs.length?Math.max(a-other,0):a;
       if(showMonths&&rem>0&&(months.length||mh>0)&&c.md>0){
-        var order=months.concat(mkeys(openSess).filter(function(k){return months.indexOf(k)<0&&!c.months[k]}));
+        var order=months.concat(mkeys(openSess).filter(function(k){return k>=c.start&&months.indexOf(k)<0&&!c.months[k]}));
         order.forEach(function(k){if(rem<=0)return;var need=Math.max(c.md-num(c.mpaid[k]),0),x=Math.min(need,rem);if(x>0){alloc[k]=x;rem-=x}});
         months=Object.keys(alloc).sort();
       }
