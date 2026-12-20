@@ -89,8 +89,10 @@ function statusOf(c){
   if(!c.configured)return ['Fee not set','p-warn'];
   if(c.due<=0)return ['Fully paid','p-ok'];
   if(c.dueNow>0)return ['Due now '+money(c.dueNow),'p-bad'];
-  return ['On time · pending '+money(c.due),'p-mute'];
+  return ['Payment done this month ✓','p-ok'];
 }
+function tileSet(c){return h('div',{class:'tiles'},h('div',{class:'tile t0'},h('b',{},money(c.total)),h('span',{},'Total fee')),h('div',{class:'tile t1'},h('b',{},money(c.paid)),h('span',{},'Paid')),h('div',{class:'tile '+(c.dueNow>0?'t2':'t1')},h('b',{},money(c.dueNow)),h('span',{},'Due now')))}
+function laterNote(c){var later=Math.max(c.due-c.dueNow,0);return c.configured&&later>0?h('div',{class:'sub',style:'margin:-2px 0 8px'},'Rest of the session (not due yet): '+money(later)):null}
 function lineTable(c){
   var L=c.L,rows=[];
   if(c.reg)rows.push(['Registration (one time)',c.reg]);
@@ -342,17 +344,18 @@ function teacherView(myId,u){
   }
   function drawList(){
     listBox.textContent='';
-    var v=visible(),tot=0,paid=0;
-    v.forEach(function(st){var c=calc((st.sessions||{})[filter.session],filter.session);tot+=c.total;paid+=c.paid});
+    var v=visible(),tot=0,paid=0,dn=0;
+    v.forEach(function(st){var c=calc((st.sessions||{})[filter.session],filter.session);tot+=c.total;paid+=c.paid;dn+=c.dueNow});
     var tiles=h('div',{class:'tiles'});
-    [[v.length,'Students'],[money(paid),'Paid'],[money(Math.max(tot-paid,0)),'Pending']].forEach(function(t,ix){tiles.append(h('div',{class:'tile t'+ix},h('b',{},t[0]),h('span',{},t[1])))});
+    [[v.length,'Students'],[money(paid),'Paid'],[money(dn),'Due now']].forEach(function(t,ix){tiles.append(h('div',{class:'tile t'+ix},h('b',{},t[0]),h('span',{},t[1])))});
     listBox.append(todayLine(),tiles);
     if(!v.length){listBox.append(h('div',{class:'empty'},Object.keys(S.students).length?'No student found. Try changing the search.':'No students yet. Tap "+ Add student" below and write the first name.'));return}
     v.forEach(function(st){
       var c=calc((st.sessions||{})[filter.session],filter.session),right;
       if(!c.configured)right=h('span',{class:'pill p-warn'},'Fee not set');
       else if(c.due<=0)right=h('span',{class:'pill p-ok'},'Fully paid');
-      else right=[h('b',{class:c.dueNow>0?'bad':''},money(c.due)),h('span',{class:'sub'},'Pending')];
+      else if(c.dueNow>0)right=[h('b',{class:'bad'},money(c.dueNow)),h('span',{class:'sub'},'Due now')];
+      else right=h('span',{class:'pill p-ok'},'Done this month ✓');
       listBox.append(h('button',{class:'srow '+(!c.configured?'s-part':c.due<=0?'s-ok':c.dueNow>0?'s-bad':'s-part'),onclick:function(){openStudent(st.id,filter.session)}},
         h('div',{class:'av',style:'--avc:'+avColor(st.name)},(st.name||'?').trim().charAt(0)),
         h('div',{class:'mid'},h('div',{class:'nm'},st.name),h('div',{class:'sub'},''+(st.cls||'-')+(st.roll?' · Roll '+st.roll:'')+(st.father?' · '+st.father:''))),
@@ -407,9 +410,8 @@ function teacherView(myId,u){
     if(keys.indexOf(ns)<0)sheetEls.sess.append(h('button',{class:'small',onclick:function(){openSess=ns;ticks={};headsSel={};refreshSheet()}},'+ '+ns));
     var cfg=cfgOf(s),c=calc(cfg,openSess),st=statusOf(c);
     sheetEls.sum.textContent='';
-    sheetEls.sum.append(h('div',{class:'tiles'},
-      h('div',{class:'tile t0'},h('b',{},money(c.total)),h('span',{},'Total fee')),h('div',{class:'tile t1'},h('b',{},money(c.paid)),h('span',{},'Paid')),h('div',{class:'tile t2'},h('b',{},money(Math.max(c.due,0))),h('span',{},'Pending'))),
-      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+st[1]},st[0])));
+    sheetEls.sum.append(tileSet(c),
+      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+st[1]},st[0])),laterNote(c));
     sheetEls.fee.textContent='';sheetEls.fee.append(h('h2',{},'Fee account'));
     if(c.configured){sheetEls.fee.append(lineTable(c));var mg=monthGrid(openSess,c);if(mg)sheetEls.fee.append(mg)}
     else sheetEls.fee.append(h('div',{class:'box kindbox'},h('h2',{},'Set up fee'),h('div',{class:'sub'},'Who is this student?'),
@@ -699,8 +701,8 @@ function parentView(email){
     if(!keys.length){card.append(h('div',{class:'empty',style:'margin-top:10px'},'No fee recorded yet.'));main.append(card);return}
     var tabs=h('div',{class:'sess',style:'margin-top:10px'});keys.forEach(function(s){tabs.append(h('button',{class:s===cur?'on':'',onclick:function(){sess[sid]=s;render()}},'Session '+s))});card.append(tabs);
     var cfg=k.sessions[cur],c=calc(cfg,cur),stt=statusOf(c);c.allPays=(cfg.payments||[]);
-    card.append(h('div',{class:'tiles'},h('div',{class:'tile t0'},h('b',{},money(c.total)),h('span',{},'Total fee')),h('div',{class:'tile t1'},h('b',{},money(c.paid)),h('span',{},'Paid')),h('div',{class:'tile t2'},h('b',{},money(Math.max(c.due,0))),h('span',{},'Pending'))),
-      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+stt[1]},stt[0])));
+    card.append(tileSet(c),
+      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+stt[1]},stt[0])),laterNote(c));
     if(c.configured){card.append(lineTable(c));var mg=monthGrid(cur,c);if(mg)card.append(mg)}else card.append(h('div',{class:'empty'},'This session\'s fee is not set yet.'));
     card.append(h('h3',{},'Payment history'),paymentsTable(c,function(p){
       if(p.void)return '';return h('button',{class:'small',onclick:function(e){receiptDownload(k,cur,p,pub.school||{},cfg,e.target,note)}},'Receipt PDF')}));
