@@ -39,7 +39,7 @@ function syncClock(){
     try{localStorage.setItem('fd-off',String(clockOff))}catch(e){}
   }).catch(function(){try{var o=Number(localStorage.getItem('fd-off'));if(isFinite(o)&&!clockSynced)clockOff=o}catch(e){}});
 }
-var clockReady=Promise.race([syncClock(),new Promise(function(r){setTimeout(r,2500)})]);
+var clockReady=Promise.race([syncClock(),new Promise(function(r){setTimeout(r,1200)})]);
 setInterval(function(){syncClock().then(showClockWarn)},300000);
 function showClockWarn(){var w=document.getElementById('clockwarn');
   if(!clockWrong){if(w)w.remove();return}
@@ -247,7 +247,7 @@ function teacherView(myId,u){
   watchDoc('settings/main','settings',function(){renderTab()});
   watchDoc('pub/main','pub',function(){setSchool(school().name);renderTab(tab==='plan')});
   watchCol('students','students',function(){renderTab();if(openId)refreshSheet()});
-  watchCol('archive','archive',function(){if(tab==='arc')renderTab()});
+  setTimeout(function(){watchCol('archive','archive',function(){if(tab==='arc')renderTab()})},3000);
   tickers.push(function(){renderTab()});
 
   function renderTab(force){
@@ -733,7 +733,11 @@ function loginScreen(FB){
     if(started)return;
     if(!user){app.textContent='';loginScreen(FB);return}
     started=true;app.textContent='';lo.hidden=false;
-    FB.isTeacher(user.email).then(function(t){if(t)teacherView(user.email,u);else parentView(user.email)},function(){setRole({sub:'Signed in but data did not open',chip:''});app.append(h('div',{class:'empty'},'Check internet and reopen the page.'))});
+    var rk='fd-role-'+user.email,cached=null;try{cached=localStorage.getItem(rk)}catch(e){}
+    function go(t){if(t)teacherView(user.email,u);else parentView(user.email)}
+    function keep(t){try{localStorage.setItem(rk,t?'t':'p')}catch(e){}}
+    if(cached){go(cached==='t');FB.isTeacher(user.email).then(function(t){if((t?'t':'p')!==cached){keep(t);location.reload()}},function(){})}
+    else FB.isTeacher(user.email).then(function(t){keep(t);go(t)},function(){setRole({sub:'Signed in but data did not open',chip:''});app.append(h('div',{class:'empty'},'Check internet and reopen the page.'))});
   });
 })();
 })();

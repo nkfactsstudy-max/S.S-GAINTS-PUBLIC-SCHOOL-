@@ -187,4 +187,5 @@ th{background:var(--tint);color:var(--blue)}
 <div id="sheet-root"></div>
 <script type="module" src="firebase-layer.js"></script>
 <script src="app.js"></script>
+<script>if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});var shown=0;navigator.serviceWorker.addEventListener('message',function(e){if(e.data!=='fd-update'||shown)return;shown=1;var b=document.createElement('button');b.className='primary';b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:50;box-shadow:0 8px 20px rgba(0,0,0,.3)';b.textContent='New version ready. Tap to refresh';b.onclick=function(){location.reload()};document.body.append(b)})})</script>
 </body></html>
