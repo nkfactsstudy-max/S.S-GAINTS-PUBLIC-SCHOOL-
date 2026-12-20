@@ -64,7 +64,7 @@ function calc(cfg,sess){
   var months={};Object.keys(mpaid).forEach(function(m){if(md>0?mpaid[m]>=md:mpaid[m]>0)months[m]=1});
   var el=elapsed(sess),dueNow=0;
   if(el>0){var must=reg+books+dress-disc+(mode==='yearly'?tuition:monthly*Math.max(el-si,0))+tr*Math.min(Math.max(el-si,0),tmEff);dueNow=Math.max(must-paid,0)}
-  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,mpaid:mpaid,md:md,start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
+  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,mpaid:mpaid,md:md,kind:cfg.kind||'',start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
 }
 function statusOf(c){
   if(!c.configured)return ['Fee not set','p-warn'];
@@ -92,7 +92,7 @@ function monthGrid(sess,c){
   mkeys(sess).forEach(function(k){
     var cls,txt;
     var mp=num(c.mpaid[k]),left=Math.max(c.md-mp,0);
-    if(k<c.start&&!mp){cls='m-na';txt='Before admission'}
+    if(k<c.start&&!mp){cls='m-na';txt=c.kind==='old'?'Paid earlier':'Before admission'}
     else if(c.months[k]){cls='m-ok';txt='Paid ✓'}
     else if(mp>0){cls='m-part';txt=money(mp)+' paid · '+money(left)+' pending'}
     else if(k<cur){cls='m-bad';txt=c.md?money(c.md)+' pending':'Pending'}
@@ -246,10 +246,13 @@ function teacherView(myId,u){
   function saveSessCfg(sid,sess,cfg){var o={};o[sess]=cfg;return db.doc('students/'+sid).update({sessions:o}).then(function(){var st=clone(S.students[sid]);st.sessions=st.sessions||{};st.sessions[sess]=Object.assign({},st.sessions[sess],cfg);S.students[sid]=st;return syncStudent(sid)})}
 
   /* --- fee setup component --- */
-  function feeSetup(getCls,sess,cfg,idp){
+  function feeSetup(getCls,sess,cfg,idp,kind0){
     cfg=cfg||{};var L=cfg.lines||{};var plan=planFor(sess)||{};
-    var sel={reg:cfg.sel?cfg.sel.reg:true,books:cfg.sel?cfg.sel.books:true,dress:(cfg.sel&&cfg.sel.dress)||[],village:(cfg.sel&&cfg.sel.village)||''};
-    var startSel=h('select',{id:idp+'start'},mkeys(sess).map(function(k,ix){return h('option',{value:k},mname(k)+' '+k.slice(0,4))}));startSel.value=mkeys(sess).indexOf(cfg.startMonth)>=0?cfg.startMonth:mkeys(sess)[0];
+    var kind=cfg.kind||kind0||(cfg.lines?(num(L.reg)>0?'new':'old'):'new');
+    var sel={reg:cfg.sel?cfg.sel.reg:kind==='new',books:cfg.sel?cfg.sel.books:true,dress:(cfg.sel&&cfg.sel.dress)||[],village:(cfg.sel&&cfg.sel.village)||''};
+    var startSel=h('select',{id:idp+'start'},mkeys(sess).map(function(k,ix){return h('option',{value:k},mname(k)+' '+k.slice(0,4))}));startSel.value=mkeys(sess).indexOf(cfg.startMonth)>=0?cfg.startMonth:(mkeys(sess).indexOf(today().slice(0,7))>=0?today().slice(0,7):mkeys(sess)[0]);
+    var kindSel=h('select',{id:idp+'kind'},h('option',{value:'new'},'New admission (registration + total fee)'),h('option',{value:'old'},'Existing student (already admitted, monthly fee only)'));kindSel.value=kind;
+    var kindInfo=h('div',{class:'sub'});
     var mode=h('select',{id:idp+'mode'},h('option',{value:'monthly'},'Monthly payment (12 months)'),h('option',{value:'yearly'},'Yearly payment ('+(num(plan.ym)||11)+' months\' fee)'));mode.value=cfg.mode==='yearly'?'yearly':'monthly';
     var ckReg=h('input',{type:'checkbox',id:idp+'cr'});ckReg.checked=!!sel.reg;
     var ckBooks=h('input',{type:'checkbox',id:idp+'cb'});ckBooks.checked=!!sel.books;
@@ -265,21 +268,30 @@ function teacherView(myId,u){
     }
     function onTick(){sel.reg=ckReg.checked;sel.books=false;sel.village=vil.value;sel.dress=ckDress.filter(function(c){return c.checked}).map(function(c){return c.dataset.did});fill()}
     [ckReg,ckBooks,vil].concat(ckDress).forEach(function(c){c.addEventListener('change',onTick)});
-    if(!cfg.lines)fill();
+    var regChecks=h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name)}));
+    var modeField=h('div',{class:'field'},h('label',{for:idp+'mode'},'Payment method'),mode),regField=h('div',{class:'field'},h('label',{for:idp+'reg'},'Registration ₹'),iReg);
+    function applyKind(init){kind=kindSel.value;var old=kind==='old',keep=init&&cfg.lines;
+      if(keep){}else if(old){sel.reg=false;ckReg.checked=false;sel.dress=[];ckDress.forEach(function(c){c.checked=false});mode.value='monthly'}else if(!cfg.lines){sel.reg=true;ckReg.checked=true}
+      regChecks.hidden=old;modeField.hidden=old;regField.hidden=old;
+      kindInfo.textContent=old?'This child was admitted earlier and paid before on paper. Only the monthly fee (and transport) counts from the month you choose below. Earlier months will not show as pending.':'New admission: registration, optional dress, and the total fee for the session. Choose monthly or yearly payment.';
+      if(!keep)fill()}
+    kindSel.addEventListener('change',function(){applyKind(false)});
+    applyKind(true);
     var el=h('div',{},
+      h('div',{class:'field'},h('label',{for:idp+'kind'},'Student type'),kindSel),kindInfo,
       !planFor(sess)?h('div',{class:'msg'},'Session '+sess+' fee list is not ready yet. Create it in the "Fee list" tab and the rates will fill in automatically. Until then you can type amounts by hand.'):null,
-      h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:idp+'mode'},'Payment method'),mode),h('div',{class:'field'},h('label',{for:idp+'vil'},'Transport (village)'),vil)),
-      h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name)})),
+      h('div',{class:'grid'},modeField,h('div',{class:'field'},h('label',{for:idp+'vil'},'Transport (village)'),vil)),
+      regChecks,
       h('div',{class:'grid'},
-        h('div',{class:'field'},h('label',{for:idp+'reg'},'Registration ₹'),iReg),
+        regField,
         h('div',{class:'field'},h('label',{for:idp+'mon'},'Monthly fee ₹'),iMon),h('div',{class:'field'},h('label',{for:idp+'tr'},'Transport ₹/month'),iTr),
         h('div',{class:'field'},h('label',{for:idp+'disc'},'Discount ₹ (deducted from total)'),iDisc),h('div',{class:'field'},h('label',{for:idp+'start'},'Fee starts from month'),startSel)),
-      h('div',{class:'sub'},'If the admission is in the middle of the session, choose that month. Fee for earlier months will not show as pending.'),
+      h('div',{class:'sub'},'Choose the first month this child pays through this app. Fee for earlier months will not show as pending.'),
       h('div',{class:'sub'},'Rates fill in from the fee list. You can change any amount by hand.'));
     return {el:el,refill:function(){onTick()},read:function(){
       onTick();var dr=(plan.dress||[]).filter(function(d){return sel.dress.indexOf(d.id)>=0}).map(function(d){return {id:d.id,name:d.name,amount:num(d.amount)}});
       var v=(plan.transport||[]).filter(function(x){return x.id===sel.village})[0];
-      return {mode:mode.value,startMonth:startSel.value,discount:num(iDisc.value),sel:{reg:sel.reg,books:sel.books,dress:sel.dress.slice(),village:sel.village},
+      return {kind:kind,mode:mode.value,startMonth:startSel.value,discount:num(iDisc.value),sel:{reg:sel.reg,books:sel.books,dress:sel.dress.slice(),village:sel.village},
         lines:{reg:num(iReg.value),books:num(iBooks.value),monthly:num(iMon.value),transport:num(iTr.value),village:v?v.name:'',dress:dr,ym:num(plan.ym)||11,tm:num(plan.tm)||12}};
     }};
   }
@@ -336,20 +348,19 @@ function teacherView(myId,u){
   }
   function openAdd(){
     openId=null;var sess=filter.session;
-    var cs=clsSelect('a-cls','');var fs=feeSetup(function(){return cs.value},sess,null,'a-');
-    cs.addEventListener('change',function(){fs.refill()});
+    var cs=clsSelect('a-cls','');
     var err=h('div',{class:'sub',role:'alert'});
     var f=h('form',{onsubmit:function(e){e.preventDefault();
       var name=$('#a-name').value.trim();if(!name||!cs.value){err.textContent='Name and class are required.';return}
       var roll=$('#a-roll').value.trim();var e1=normEmail($('#a-email').value),e2=normEmail($('#a-email2').value),ph=normPhone($('#a-phone').value);if(!e1){err.textContent='Enter a valid parent Gmail (like name@gmail.com).';return}
       var dup=Object.keys(S.students).filter(function(i){var x=S.students[i];return x.cls===cs.value&&String(x.roll)===roll&&roll}).length;
       if(dup&&!f.dataset.ok){err.textContent='A student with this class and roll already exists. Press "Save" again to add anyway.';f.dataset.ok='1';return}
-      var id=newId();var cfg=fs.read();cfg.payments=[];var o={};o[sess]=cfg;
+      var id=newId();var o={};
       var data={id:id,name:name,father:$('#a-father').value.trim(),cls:cs.value,roll:roll,phone:ph,email:e1,email2:e2,parents:[e1,e2].filter(Boolean),createdAt:new Date().toISOString(),sessions:o};
       db.doc('students/'+id).set(data).then(function(){logAct('add','New student: '+name+' ('+data.cls+', Roll '+roll+')');openStudent(id,sess)},function(){err.textContent='Could not save, please try again.'});
     }},
       h('div',{class:'grid'},field('a-name','Student name',{required:true}),field('a-father','Father\'s name'),h('div',{class:'field'},h('label',{for:'a-cls'},'Class'),cs),field('a-roll','Roll number',{inputmode:'numeric'}),field('a-email','Parent\'s Gmail (used to log in)',{type:'email',inputmode:'email',required:true,autocapitalize:'off'}),field('a-email2','Second Gmail (optional)',{type:'email',inputmode:'email',autocapitalize:'off'}),field('a-phone','Phone number (for WhatsApp receipt)',{inputmode:'tel'})),
-      h('details',{class:'box',style:'margin-top:12px'},h('summary',{},'Fee (session '+sess+'): fills in automatically, open to change'),fs.el),h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'Save')),err);
+      h('div',{class:'sub',style:'margin-top:10px'},'Next step: choose New admission or Existing student and set up the fee.'),h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'Save and set up fee')),err);
     sheet('New student',f);setTimeout(function(){var n=$('#a-name');if(n)n.focus()},50);
   }
   function openStudent(id,sess){openId=id;openSess=sess||curSession();buildSheet()}
@@ -382,9 +393,12 @@ function teacherView(myId,u){
       h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+st[1]},st[0])));
     sheetEls.fee.textContent='';sheetEls.fee.append(h('h2',{},'Fee account'));
     if(c.configured){sheetEls.fee.append(lineTable(c));var mg=monthGrid(openSess,c);if(mg)sheetEls.fee.append(mg)}
-    else sheetEls.fee.append(h('div',{class:'empty'},'This session\'s fee is not set yet. Fill it in from "Fee setup" below.'));
-    sheetEls.fee.append(h('div',{class:'actions'},
-      h('button',{onclick:function(){showSetup(s)}},c.configured?'Change fee setup':'Set up fee'),
+    else sheetEls.fee.append(h('div',{class:'box kindbox'},h('h2',{},'Set up fee'),h('div',{class:'sub'},'Who is this student?'),
+      h('div',{class:'kindgrid'},
+        h('button',{class:'kind k-new',onclick:function(){showSetup(s,'new')}},h('b',{},'New admission'),h('span',{},'Registration, dress, total fee. Pays monthly or yearly.')),
+        h('button',{class:'kind k-old',onclick:function(){showSetup(s,'old')}},h('b',{},'Existing student'),h('span',{},'Already admitted and paid before on paper. Only monthly fee from now.')))));
+    if(c.configured)sheetEls.fee.append(h('div',{class:'actions'},
+      h('button',{onclick:function(){showSetup(s)}},'Change fee setup'),
       c.configured&&planFor(openSess)?h('button',{onclick:function(e){sure(e.target,'Sure? This child\'s amounts will change to the new list rates',function(){applyPlanTo(s.id,openSess)})}},'Apply new list rates'):null));
     var allp=(cfg&&cfg.payments)||[];c.allPays=allp;
     sheetEls.pay.textContent='';
@@ -401,8 +415,8 @@ function teacherView(myId,u){
     sheetEls.form.textContent='';
     if(c.configured)sheetEls.form.append(paymentForm(s,c));
   }
-  function showSetup(s){
-    var cfg=cfgOf(s)||{};var cs={value:s.cls};var fs=feeSetup(function(){return s.cls},openSess,cfg,'s-');
+  function showSetup(s,kind0){
+    var cfg=cfgOf(s)||{};var cs={value:s.cls};var fs=feeSetup(function(){return s.cls},openSess,cfg,'s-',kind0);
     var err=h('div',{class:'sub',role:'alert'});
     sheetEls.form.textContent='';
     sheetEls.form.append(h('div',{class:'box'},h('h2',{},'Fee setup (session '+openSess+')'),fs.el,
@@ -420,7 +434,7 @@ function teacherView(myId,u){
   function paymentForm(s,c){
     var err=h('div',{class:'sub',role:'alert'});
     var showMonths=c.mode==='monthly'||c.tr>0;
-    var amt=h('input',{id:'p-amt',type:'number',min:'1',inputmode:'numeric',oninput:function(){amtTouched=true}});
+    var amt=h('input',{id:'p-amt',type:'number',min:'1',inputmode:'numeric',oninput:function(){amtTouched=true;preview()}});
     var date=h('input',{id:'p-date',type:'date',value:today()});
     var mode=h('select',{id:'p-mode'},['Cash','UPI','Cheque','Bank transfer'].map(function(m){return h('option',{value:m},m)}));
     var rc=h('input',{id:'p-receipt',value:'R'+pad(num(S.settings.nextReceipt)||1,4)});
@@ -433,12 +447,9 @@ function teacherView(myId,u){
       if(headsSel.tuition&&c.mode==='yearly')a+=c.tuition;
       Object.keys(ticks).filter(function(k){return ticks[k]}).forEach(function(k){a+=Math.max(mh-num(c.mpaid[k]),0)});
       if(!amtTouched&&a>0)amt.value=a;
+      preview();
     }
-    var heads=h('div',{class:'checks'},headDefs.map(function(d){var ck=h('input',{type:'checkbox',id:'ph-'+d[0],onchange:function(){headsSel[d[0]]=ck.checked;suggest()}});ck.checked=!!headsSel[d[0]];return h('label',{class:'ck'},ck,d[1]+' ('+money(d[2])+')')}));
-    var mg=null;
-    if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){if(k<c.start&&!c.mpaid[k])return;var paid=!!c.months[k],mp=num(c.mpaid[k]);var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':(mp>0?' ('+money(Math.max(c.md-mp,0))+' pending)':''))))})}
-    var f=h('form',{class:'box',onsubmit:function(e){
-      e.preventDefault();var a=num(amt.value);if(!(a>0)){err.textContent='Enter an amount.';return}
+    function computeAlloc(a){
       var months=Object.keys(ticks).filter(function(k){return ticks[k]}).sort();
       var mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0),alloc={};
       var other=(headsSel.reg?c.reg:0)+(headsSel.books?c.books:0)+(headsSel.dress?c.dress:0)+(headsSel.tuition&&c.mode==='yearly'?c.tuition:0);
@@ -448,8 +459,24 @@ function teacherView(myId,u){
         order.forEach(function(k){if(rem<=0)return;var need=Math.max(c.md-num(c.mpaid[k]),0),x=Math.min(need,rem);if(x>0){alloc[k]=x;rem-=x}});
         months=Object.keys(alloc).sort();
       }
+      return {months:months,alloc:alloc,rem:rem,other:other};
+    }
+    function dueLines(al){var out=[];al.months.forEach(function(k){var left=c.md-num(c.mpaid[k])-num(al.alloc[k]);out.push(left>0?mname(k)+': '+money(left)+' due':mname(k)+': fully paid')});return out}
+    var prev=h('div',{class:'prev',hidden:true});
+    function preview(){var a=num(amt.value);if(!(a>0)){prev.hidden=true;return}
+      var al=computeAlloc(a),lines=[];
+      al.months.forEach(function(k){var left=c.md-num(c.mpaid[k])-num(al.alloc[k]);lines.push(h('div',{class:'pl '+(left>0?'pl-due':'pl-ok')},h('b',{},mname(k)),h('span',{},money(num(c.mpaid[k])+num(al.alloc[k]))+' of '+money(c.md)+' paid'),h('em',{},left>0?money(left)+' due this month':'Fully paid ✓')))});
+      var after=Math.max(c.due-a,0);
+      lines.push(h('div',{class:'pl-tot'},'Total pending after this payment: ',h('b',{},money(after))));
+      prev.textContent='';lines.forEach(function(x){prev.append(x)});prev.hidden=false}
+    var heads=h('div',{class:'checks'},headDefs.map(function(d){var ck=h('input',{type:'checkbox',id:'ph-'+d[0],onchange:function(){headsSel[d[0]]=ck.checked;suggest()}});ck.checked=!!headsSel[d[0]];return h('label',{class:'ck'},ck,d[1]+' ('+money(d[2])+')')}));
+    var mg=null;
+    if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){if(k<c.start&&!c.mpaid[k])return;var paid=!!c.months[k],mp=num(c.mpaid[k]);var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':(mp>0?' ('+money(Math.max(c.md-mp,0))+' pending)':''))))})}
+    var f=h('form',{class:'box',onsubmit:function(e){
+      e.preventDefault();var a=num(amt.value);if(!(a>0)){err.textContent='Enter an amount.';return}
+      var al=computeAlloc(a),months=al.months,alloc=al.alloc,dueTxt=dueLines(al).join(' · ');
       var hl=headDefs.filter(function(d){return headsSel[d[0]]}).map(function(d){return d[1]});
-      var p={id:newId(),date:date.value||today(),ts:new Date().toISOString(),amount:a,months:months,alloc:alloc,heads:hl,mode:mode.value,receipt:rc.value.trim(),note:note.value.trim(),total:c.total,balance:c.total-c.paid-a};
+      var p={id:newId(),date:date.value||today(),ts:new Date().toISOString(),amount:a,months:months,alloc:alloc,heads:hl,mode:mode.value,receipt:rc.value.trim(),note:note.value.trim()||dueTxt.split(' · ').filter(function(x){return /due$/.test(x)}).join(' · '),total:c.total,balance:c.total-c.paid-a};
       var cfg=clone(cfgOf(s));cfg.payments=(cfg.payments||[]).concat([p]);err.textContent='';
       saveSessCfg(s.id,openSess,cfg).then(function(){
         var auto='R'+pad(num(S.settings.nextReceipt)||1,4);
@@ -460,8 +487,8 @@ function teacherView(myId,u){
     }},h('h2',{},'Collect fee'),
       headDefs.length?h('div',{},h('div',{class:'sub'},'Which fee heads (amount fills in when you tick)'),heads):null,
       mg?h('div',{},h('div',{class:'sub'},'Which months\' fee'),mg):null,
-      h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:'p-date'},'Date'),date),h('div',{class:'field'},h('label',{for:'p-amt'},'Amount ₹'),amt),h('div',{class:'field'},h('label',{for:'p-mode'},'Mode'),mode),
-        h('div',{class:'field'},h('label',{for:'p-receipt'},'Receipt number'),rc),h('div',{class:'field'},h('label',{for:'p-note'},'Note (optional)'),note)),
+      h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:'p-date'},'Date'),date),h('div',{class:'field'},h('label',{for:'p-amt'},'Amount ₹'),amt)),prev,h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:'p-mode'},'Mode'),mode),
+        h('div',{class:'field'},h('label',{for:'p-receipt'},'Receipt number'),rc),h('div',{class:'field'},h('label',{for:'p-note'},'Note (optional, due is written automatically)'),note)),
       h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'Record payment')),err);
     return f;
   }
