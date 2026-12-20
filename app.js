@@ -148,7 +148,7 @@ function monthCards(sess,c){
       if(c.months[k]){state='ok';pill='Payment done ✓'}
       else if(mp>0){state='part';pill='Due '+money(left)}
       else if(k<=cur){state='bad';pill='Due '+money(left)}
-      else{state='future';pill='Not due yet'}
+      else return;
       box.append(card(mname(k)+' '+k.slice(0,4),state+(isCur?' cur':''),pill,c.md,mp,left,items,isCur?'This month':''));
     });
     if(early.length)box.insertBefore(h('div',{class:'mearly'},mname(early[0])+(early.length>1?' to '+mname(early[early.length-1]):'')+': '+(c.kind==='old'?'paid earlier (before this app)':'before admission')),box.firstChild);
@@ -734,7 +734,7 @@ function parentView(email){
     var tabs=h('div',{class:'sess',style:'margin-top:10px'});keys.forEach(function(s){tabs.append(h('button',{class:s===cur?'on':'',onclick:function(){sess[sid]=s;render()}},'Session '+s))});card.append(tabs);
     var cfg=k.sessions[cur],c=calc(cfg,cur),stt=statusOf(c);c.allPays=(cfg.payments||[]);
     card.append(tileSet(c),
-      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+stt[1]},stt[0])),laterNote(c));
+      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+stt[1]},stt[0])));
     if(c.configured){card.append(lineTable(c));var mg=monthCards(cur,c);if(mg)card.append(mg)}else card.append(h('div',{class:'empty'},'This session\'s fee is not set yet.'));
     card.append(h('h3',{},'Payment history'),paymentsTable(c,function(p){
       if(p.void)return '';return h('button',{class:'small',onclick:function(e){receiptDownload(k,cur,p,pub.school||{},cfg,e.target,note)}},'Receipt PDF')}));
