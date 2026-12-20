@@ -1,6 +1,6 @@
 "use strict";
 (function(){
-var SEED={school:{name:'S.S Giants Public School',address:'Mathiyapur Chowk, Bhojpur',director:'Avinash Kumar',phones:'7079866794 | 9693103141'},plans:{'2027-28':{ym:11,tm:12,
+var SEED={school:{name:'S.S Giants Public School',address:'Mathiyapur Chowk, Bhojpur',director:'Avinash Kumar',phones:'7079866794 | 9693103141'},plans:{'__cur':{ym:11,tm:12,
 classes:[{n:'Play Group',reg:400,monthly:400,books:null},{n:'Nursery',reg:400,monthly:400,books:null},{n:'LKG',reg:400,monthly:400,books:null},{n:'UKG',reg:400,monthly:400,books:null},{n:'Class 1',reg:500,monthly:500,books:null},{n:'Class 2',reg:500,monthly:500,books:null},{n:'Class 3',reg:500,monthly:500,books:null},{n:'Class 4',reg:500,monthly:700,books:null},{n:'Class 5',reg:500,monthly:700,books:null},{n:'Class 6',reg:600,monthly:700,books:null},{n:'Class 7',reg:600,monthly:800,books:null},{n:'Class 8',reg:600,monthly:800,books:null}],
 dress:[{id:'d1',name:'School Dress Single Dress',amount:900},{id:'d2',name:'Tie + Belt',amount:200},{id:'d3',name:'Lower + T-Shirt Sports Dress',amount:700},{id:'d4',name:'I-Card',amount:200}],
 transport:[{id:'v1',name:'Devuwar',amount:500},{id:'v2',name:'Kushre',amount:500},{id:'v3',name:'Bardiha',amount:500},{id:'v4',name:'Kholpur',amount:400},{id:'v5',name:'Dihri',amount:500},{id:'v6',name:'Jamuaoo',amount:600},{id:'v7',name:'Jogta',amount:400},{id:'v8',name:'Jahanpur',amount:500},{id:'v9',name:'Ramdihal Tola',amount:400},{id:'v10',name:'Salempur',amount:500},{id:'v11',name:'Partapur',amount:300},{id:'v12',name:'Mathiyapur',amount:300},{id:'v13',name:'Cheta Tola',amount:400},{id:'v14',name:'Akhgaon Ban',amount:500},{id:'v15',name:'Jalpura',amount:500}]}}};
@@ -34,12 +34,12 @@ function newCode(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=new Uint8Array(6);
 function newId(){var a='abcdefghijkmnpqrstuvwxyz23456789',b=new Uint8Array(10);crypto.getRandomValues(b);return Array.prototype.map.call(b,function(x){return a[x%a.length]}).join('')}
 function norm(s){return String(s==null?'':s).toLowerCase().replace(/\s+/g,' ').trim()}
 var MN=['January','February','March','April','May','June','July','August','September','October','November','December'];
-function curSession(){var d=new Date(),y=d.getFullYear();if(d.getMonth()<3)y--;return y+'-'+pad((y+1)%100)}
-function nextSession(s){var y=parseInt(s.slice(0,4),10)+1;return y+'-'+pad((y+1)%100)}
-function mkeys(s){var y=parseInt(s.slice(0,4),10),a=[];for(var i=0;i<12;i++){var m=(3+i)%12;a.push((y+(3+i>=12?1:0))+'-'+pad(m+1))}return a}
+function curSession(){return String(new Date().getFullYear())}
+function nextSession(s){return String(parseInt(s.slice(0,4),10)+1)}
+function mkeys(s){var y=parseInt(s.slice(0,4),10),a=[],st=String(s).length>4?3:0;for(var i=0;i<12;i++){var m=(st+i)%12;a.push((y+(st+i>=12?1:0))+'-'+pad(m+1))}return a}
 function curMonthKey(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)}
 function mname(k){return MN[parseInt(k.slice(5),10)-1]}
-function elapsed(s){var y=parseInt(s.slice(0,4),10),d=new Date();var n=(d.getFullYear()-y)*12+(d.getMonth()-3)+1;return Math.max(0,Math.min(12,n))}
+function elapsed(s){var y=parseInt(s.slice(0,4),10),d=new Date(),st=String(s).length>4?3:0;var n=(d.getFullYear()-y)*12+(d.getMonth()-st)+1;return Math.max(0,Math.min(12,n))}
 function normEmail(x){var e=String(x||'').trim().toLowerCase();return /^[^\s@\/]+@[^\s@\/]+\.[^\s@\/]+$/.test(e)?e:''}
 function normPhone(x){var d=String(x||'').replace(/[^\d+]/g,'');if(!d)return '';var p=d.charAt(0)==='+';d=d.replace(/\D/g,'');if(!p){if(d.length===10)d='91'+d;else if(d.length===11&&d[0]==='0')d='91'+d.slice(1)}if(d.length<11||d.length>15)return '';return '+'+d}
 function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
@@ -518,11 +518,11 @@ function teacherView(myId,u){
   function renderPlan(){
     main.textContent='';
     var sl=sessionList();if(!planSess)planSess=Object.keys(plans()).sort().reverse()[0]||curSession();if(sl.indexOf(planSess)<0)sl.unshift(planSess);
-    if(!planDraft||planDraft.sess!==planSess)planDraft={sess:planSess,plan:clone(planFor(planSess)||emptyPlan())};
+    if(!planDraft||planDraft.sess!==planSess)var _ks=Object.keys(plans()).sort();planDraft={sess:planSess,plan:clone(planFor(planSess)||(_ks.length?plans()[_ks[_ks.length-1]]:null)||emptyPlan())};
     var P=planDraft.plan;
     var ss=h('select',{id:'psess',onchange:function(e){planSess=e.target.value;planDraft=null;renderPlan()}},sl.map(function(s){return h('option',{value:s},'Session '+s)}));ss.value=planSess;
     var sch=school(),sn=h('input',{id:'sc-n',value:sch.name||''}),sa=h('input',{id:'sc-a',value:sch.address||''}),sd=h('input',{id:'sc-d',value:sch.director||''}),sp=h('input',{id:'sc-p',value:sch.phones||''});
-    if(!Object.keys(plans()).length)main.append(h('div',{class:'box'},h('b',{},'Fee list is empty'),h('div',{class:'sub'},'You can fill the school\'s 2027-28 list (from the photos) with one button. You can change any amount later.'),h('div',{class:'actions'},h('button',{class:'primary',onclick:function(){upsert('pub/main',SEED).then(function(){logAct('plan','2027-28 starting fee list filled');note('List filled.')},function(){note('Could not fill the list.',true)})}},'Fill school\'s 2027-28 list'))));
+    if(!Object.keys(plans()).length)main.append(h('div',{class:'box'},h('b',{},'Fee list is empty'),h('div',{class:'sub'},'You can fill the school\'s fee list (from the photos) for '+curSession()+' with one button. You can change any amount later.'),h('div',{class:'actions'},h('button',{class:'primary',onclick:function(){(function(){var d=JSON.parse(JSON.stringify(SEED));d.plans[curSession()]=d.plans.__cur;delete d.plans.__cur;return upsert('pub/main',d)})().then(function(){logAct('plan','Starting fee list filled for '+curSession());note('List filled.')},function(){note('Could not fill the list.',true)})}},'Fill school\'s fee list ('+curSession()+')'))));
     main.append(h('p',{class:'sub'},'This list is also shown to parents. Changing rates here does not change fees of existing students. It changes only when you press "Apply new list rates" on each student, so old receipts and accounts stay safe.'),
       h('div',{class:'bar'},h('div',{class:'field'},h('label',{for:'psess'},'Which session'),ss),h('button',{onclick:function(){var n=nextSession(sl[0]);planSess=n;planDraft={sess:n,plan:clone(P)};renderPlan()}},'+ New session (copy of this list)')),
       h('div',{class:'box'},h('h2',{},'School details (printed on receipts)'),h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:'sc-n'},'School name'),sn),h('div',{class:'field'},h('label',{for:'sc-a'},'Address'),sa),h('div',{class:'field'},h('label',{for:'sc-d'},'Director'),sd),h('div',{class:'field'},h('label',{for:'sc-p'},'Phone'),sp))));
