@@ -74,7 +74,7 @@ function calc(cfg,sess){
   var reg=num(L.reg),books=num(L.books),monthly=num(L.monthly),tr=num(L.transport);
   var dress=(L.dress||[]).reduce(function(a,d){return a+num(d.amount)},0);
   var mk0=mkeys(sess),si=Math.max(mk0.indexOf(cfg.startMonth),0),nm=12-si,tmEff=Math.max(tm-si,0);
-  var full=cfg.kind==='old'&&mode==='monthly',earlier=0;
+  var full=cfg.kind==='old'&&mode==='monthly'&&!cfg.admitted,earlier=0;
   if(full){earlier=(monthly+tr)*si;nm=12;tmEff=tm}
   var tuition=mode==='yearly'?monthly*ym:monthly*nm,transport=tr*tmEff,disc=num(cfg.discount);
   var total=Math.max(reg+books+dress+tuition+transport-disc,0);
@@ -85,7 +85,7 @@ function calc(cfg,sess){
   var months={};Object.keys(mpaid).forEach(function(m){if(md>0?mpaid[m]>=md:mpaid[m]>0)months[m]=1});
   var el=elapsed(sess),dueNow=0;
   if(el>0){var must=reg+books+dress-disc+(mode==='yearly'?tuition:monthly*Math.max(el-si,0))+tr*Math.min(Math.max(el-si,0),tmEff);dueNow=Math.max(must-paid,0)}
-  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid+earlier,due:total-paid-earlier,earlier:earlier,earlyTxt:si>0?mname(mk0[0])+(si>1?' to '+mname(mk0[si-1]):''):'',months:months,mpaid:mpaid,md:md,kind:cfg.kind||'',start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
+  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid+earlier,due:total-paid-earlier,earlier:earlier,earlyTxt:si>0?mname(mk0[0])+(si>1?' to '+mname(mk0[si-1]):''):'',months:months,mpaid:mpaid,md:md,kind:cfg.kind||'',admitted:!!cfg.admitted,start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
 }
 function statusOf(c){
   if(!c.configured)return ['Fee not set','p-warn'];
@@ -116,7 +116,7 @@ function monthGrid(sess,c){
   mkeys(sess).forEach(function(k){
     var cls,txt;
     var mp=num(c.mpaid[k]),left=Math.max(c.md-mp,0);
-    if(k<c.start&&!mp){cls='m-na';txt=c.kind==='old'?'Paid earlier':'Before admission'}
+    if(k<c.start&&!mp){cls='m-na';txt=c.kind==='old'&&!c.admitted?'Paid earlier':'Before admission'}
     else if(c.months[k]){cls='m-ok';txt='Paid ✓'}
     else if(mp>0){cls='m-part';txt=money(mp)+' paid · '+money(left)+' pending'}
     else if(k<cur){cls='m-bad';txt=c.md?money(c.md)+' pending':'Pending'}
@@ -125,6 +125,12 @@ function monthGrid(sess,c){
     g.append(h('div',{class:'mchip '+cls},h('small',{},mname(k)),h('span',{},txt)));
   });
   return h('div',{},h('div',{class:'sub'},'Month-wise status'),g);
+}
+function admissionInfo(c,pays){
+  var yearly=c.mode==='yearly',one=Math.max(c.reg+c.books+c.dress+(yearly?c.tuition:0)-c.disc,0),op=0,items=[];
+  function monthPart(p){return p.alloc?Object.keys(p.alloc).reduce(function(s,k){return s+num(p.alloc[k])},0):(p.months||[]).length*c.md}
+  (pays||[]).forEach(function(p){var x=Math.max(num(p.amount)-monthPart(p),0);if(x>0){op+=x;items.push({date:p.date,mode:p.mode,amt:x})}});
+  return {one:one,paid:Math.min(op,one),left:Math.max(one-op,0),items:items};
 }
 function monthCards(sess,c){
   if(!c.configured)return null;
@@ -135,11 +141,9 @@ function monthCards(sess,c){
     return h('div',{class:'mcard '+state},h('div',{class:'mh'},h('b',{},title),tag?h('i',{},tag):null,h('span',{class:'mpill'},pill)),
       h('div',{class:'mnums'},h('span',{},'Fee ',h('b',{},money(fee))),h('span',{},'Paid ',h('b',{class:'g'},money(paid))),h('span',{},'Due ',h('b',{class:due>0?'r':'g'},money(due)))),
       items.length?h('div',{class:'mpl'},lines(items)):null)}
-  var one=Math.max(c.reg+c.books+c.dress+(yearly?c.tuition:0)-c.disc,0);
+  var ai=admissionInfo(c,pays),one=ai.one,op=ai.paid,ol=ai.left;
   if(one>0){
-    var op=0,items=[];pays.forEach(function(p){var x=Math.max(num(p.amount)-monthPart(p),0);if(x>0){op+=x;items.push({date:p.date,mode:p.mode,amt:x})}});
-    var ol=Math.max(one-op,0);
-    box.append(card(yearly?'Admission + yearly fee':'Admission fee','one '+(ol<=0?'ok':op>0?'part':'bad'),ol<=0?'Payment done ✓':op>0?'Due '+money(ol):'Due '+money(ol),one,Math.min(op,one),ol,items));
+    box.append(card(yearly?'Admission + yearly fee':'Admission fee','one '+(ol<=0?'ok':op>0?'part':'bad'),ol<=0?'Payment done ✓':'Due '+money(ol),one,op,ol,ai.items));
   }
   if(!(yearly&&!c.tr)){
     var early=[];
@@ -154,7 +158,7 @@ function monthCards(sess,c){
       else return;
       box.append(card(mname(k)+' '+k.slice(0,4),state+(isCur?' cur':''),pill,c.md,mp,left,items,isCur?'This month':''));
     });
-    if(early.length)box.insertBefore(h('div',{class:'mearly'},mname(early[0])+(early.length>1?' to '+mname(early[early.length-1]):'')+': '+(c.kind==='old'?'paid earlier (before this app)':'before admission')),box.firstChild);
+    if(early.length)box.insertBefore(h('div',{class:'mearly'},mname(early[0])+(early.length>1?' to '+mname(early[early.length-1]):'')+': '+(c.kind==='old'&&!c.admitted?'paid earlier (before this app)':'before admission')),box.firstChild);
   }
   return h('div',{},h('div',{class:'sub',style:'margin-top:10px'},'Month-wise fee'),box);
 }
@@ -446,7 +450,7 @@ function teacherView(myId,u){
     var cfg=cfgOf(s),c=calc(cfg,openSess),st=statusOf(c);
     sheetEls.sum.textContent='';
     sheetEls.sum.append(tileSet(c),
-      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+st[1]},st[0])),laterNote(c));
+      h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+st[1]},st[0]),' ',c.configured?h('span',{class:'pill p-mute'},c.kind==='old'?(c.admitted?'Existing (admission done)':'Existing student'):'New admission'):null),laterNote(c));
     sheetEls.fee.textContent='';sheetEls.fee.append(h('h2',{},'Fee account'));
     if(c.configured){sheetEls.fee.append(lineTable(c));var mg=monthCards(openSess,c);if(mg)sheetEls.fee.append(mg)}
     else sheetEls.fee.append(h('div',{class:'box kindbox'},h('h2',{},'Set up fee'),h('div',{class:'sub'},'Who is this student?'),
@@ -456,6 +460,10 @@ function teacherView(myId,u){
     if(c.configured)sheetEls.fee.append(h('div',{class:'actions'},
       h('button',{onclick:function(){showSetup(s)}},'Change fee setup'),
       c.configured&&planFor(openSess)?h('button',{onclick:function(e){sure(e.target,'Sure? This child\'s amounts will change to the new list rates',function(){applyPlanTo(s.id,openSess)})}},'Apply new list rates'):null));
+    if(c.configured&&c.kind!=='old'){var ai=admissionInfo(c,c.pays);
+      sheetEls.fee.append(ai.left>0?h('div',{class:'box admbox'},h('b',{},'Admission fee not complete'),h('div',{class:'sub'},money(ai.left)+' of the admission fee is still due. When it is fully paid, a button will appear here to move this student to Existing student.'))
+        :h('div',{class:'box admbox ready'},h('b',{},'Admission payment complete ✓'),h('div',{class:'sub'},'Move this student to Existing student. The admission fee stays in the record as paid, and the month-wise account continues.'),
+          h('div',{class:'actions'},h('button',{class:'primary',onclick:function(e){sure(e.target,'Sure? All admission payment is done',function(){moveToExisting(s)})}},'All admission payment done → Existing student'))))}
     var allp=(cfg&&cfg.payments)||[];c.allPays=allp;
     sheetEls.pay.textContent='';
     sheetEls.pay.append(h('h2',{style:'margin-top:14px'},'Payment history'),paymentsTable(c,function(p){
@@ -476,8 +484,12 @@ function teacherView(myId,u){
     var err=h('div',{class:'sub',role:'alert'});
     sheetEls.form.textContent='';
     sheetEls.form.append(h('div',{class:'box'},h('h2',{},'Fee setup (session '+openSess+')'),fs.el,
-      h('div',{class:'actions'},h('button',{class:'primary',onclick:function(){var n=fs.read();n.payments=cfg.payments||[];saveSessCfg(s.id,openSess,n).then(function(){logAct('fee-setup',s.name+' · session '+openSess+' fee set/changed');refreshSheet()},function(){err.textContent='Could not save.'})}},'Save'),
+      h('div',{class:'actions'},h('button',{class:'primary',onclick:function(){var n=fs.read();n.payments=cfg.payments||[];if(cfg.admitted){n.admitted=true;n.admittedAt=cfg.admittedAt}saveSessCfg(s.id,openSess,n).then(function(){logAct('fee-setup',s.name+' · session '+openSess+' fee set/changed');refreshSheet()},function(){err.textContent='Could not save.'})}},'Save'),
         h('button',{onclick:refreshSheet},'Keep it')),err));
+  }
+  function moveToExisting(s){
+    var cfg=clone(cfgOf(s));cfg.kind='old';cfg.admitted=true;cfg.admittedAt=today();
+    saveSessCfg(s.id,openSess,cfg).then(function(){logAct('admission-done',s.name+' · session '+openSess+' · admission complete, moved to Existing student');note('Moved to Existing student.');refreshSheet()},function(){note('Could not save.',true)});
   }
   function applyPlanTo(id,sess){
     var s=S.students[id],cfg=(s.sessions||{})[sess];if(!cfg)return;var plan=planFor(sess);if(!plan)return;
@@ -495,7 +507,7 @@ function teacherView(myId,u){
     var mode=h('select',{id:'p-mode'},['Cash','UPI','Cheque','Bank transfer'].map(function(m){return h('option',{value:m},m)}));
     var rc=h('input',{id:'p-receipt',value:'R'+pad(num(S.settings.nextReceipt)||1,4)});
     var note=h('input',{id:'p-note'});
-    var headDefs=[['reg','Registration',c.reg],['books','Books',c.books],['dress','Dress',c.dress],['tuition',c.mode==='yearly'?'Yearly fee':'Monthly fee',c.monthly],['transport','Transport',c.tr]].filter(function(x){return x[2]>0});
+    var headDefs=[['reg','Registration',c.reg],['books','Books',c.books],['dress','Dress',c.dress],['tuition',c.mode==='yearly'?'Yearly fee':'Monthly fee',c.monthly],['transport','Transport',c.tr]].filter(function(x){return x[2]>0&&!(c.admitted&&(x[0]==='reg'||x[0]==='books'||x[0]==='dress'))});
     function suggest(){
       var a=0,mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0);
       if(mh>0&&!Object.keys(ticks).some(function(k){return ticks[k]})){var fk=mkeys(openSess).filter(function(k){return k>=c.start&&!c.months[k]})[0];if(fk){ticks[fk]=true;var fc=document.getElementById('pm-'+fk);if(fc)fc.checked=true}}
