@@ -58,10 +58,12 @@ function calc(cfg,sess){
   var total=Math.max(reg+books+dress+tuition+transport-disc,0);
   var pays=(cfg.payments||[]).filter(function(p){return !p.void});
   var paid=pays.reduce(function(a,p){return a+num(p.amount)},0);
-  var months={};pays.forEach(function(p){(p.months||[]).forEach(function(m){months[m]=1})});
+  var md=(mode==='monthly'?monthly:0)+tr,mpaid={};
+  pays.forEach(function(p){if(p.alloc){Object.keys(p.alloc).forEach(function(m){mpaid[m]=(mpaid[m]||0)+num(p.alloc[m])})}else{(p.months||[]).forEach(function(m){mpaid[m]=Math.max(mpaid[m]||0,md||1)})}});
+  var months={};Object.keys(mpaid).forEach(function(m){if(md>0?mpaid[m]>=md:mpaid[m]>0)months[m]=1});
   var el=elapsed(sess),dueNow=0;
   if(el>0){var must=reg+books+dress-disc+(mode==='yearly'?tuition:monthly*el)+tr*Math.min(el,tm);dueNow=Math.max(must-paid,0)}
-  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
+  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,mpaid:mpaid,md:md,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
 }
 function statusOf(c){
   if(!c.configured)return ['फीस तय नहीं','p-warn'];
@@ -88,8 +90,10 @@ function monthGrid(sess,c){
   var cur=curMonthKey(),g=h('div',{class:'mgrid'});
   mkeys(sess).forEach(function(k){
     var cls,txt;
+    var mp=num(c.mpaid[k]),left=Math.max(c.md-mp,0);
     if(c.months[k]){cls='m-ok';txt='जमा ✓'}
-    else if(k<cur){cls='m-bad';txt='बाकी'}
+    else if(mp>0){cls='m-part';txt=money(mp)+' जमा · '+money(left)+' बाकी'}
+    else if(k<cur){cls='m-bad';txt=c.md?money(c.md)+' बाकी':'बाकी'}
     else if(k===cur){cls='m-now';txt='इस महीने'}
     else{cls='m-future';txt='आगे'}
     g.append(h('div',{class:'mchip '+cls},h('small',{},mname(k)),h('span',{},txt)));
@@ -397,19 +401,29 @@ function teacherView(myId,u){
     var note=h('input',{id:'p-note'});
     var headDefs=[['reg','रजिस्ट्रेशन',c.reg],['books','किताबें',c.books],['dress','ड्रेस',c.dress],['tuition',c.mode==='yearly'?'सालाना फीस':'मासिक फीस',c.monthly],['transport','ट्रांसपोर्ट',c.tr]].filter(function(x){return x[2]>0});
     function suggest(){
-      var n=Object.keys(ticks).filter(function(k){return ticks[k]}).length,a=0;
+      var a=0,mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0);
+      if(mh>0&&!Object.keys(ticks).some(function(k){return ticks[k]})){var fk=mkeys(openSess).filter(function(k){return !c.months[k]})[0];if(fk){ticks[fk]=true;var fc=document.getElementById('pm-'+fk);if(fc)fc.checked=true}}
       if(headsSel.reg)a+=c.reg;if(headsSel.books)a+=c.books;if(headsSel.dress)a+=c.dress;
-      if(headsSel.tuition)a+=c.mode==='yearly'?c.tuition:c.monthly*n;if(headsSel.transport)a+=c.tr*n;
+      if(headsSel.tuition&&c.mode==='yearly')a+=c.tuition;
+      Object.keys(ticks).filter(function(k){return ticks[k]}).forEach(function(k){a+=Math.max(mh-num(c.mpaid[k]),0)});
       if(!amtTouched&&a>0)amt.value=a;
     }
     var heads=h('div',{class:'checks'},headDefs.map(function(d){var ck=h('input',{type:'checkbox',id:'ph-'+d[0],onchange:function(){headsSel[d[0]]=ck.checked;suggest()}});ck.checked=!!headsSel[d[0]];return h('label',{class:'ck'},ck,d[1]+' ('+money(d[2])+')')}));
     var mg=null;
-    if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){var paid=!!c.months[k];var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':'')))})}
+    if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){var paid=!!c.months[k],mp=num(c.mpaid[k]);var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':(mp>0?' ('+money(Math.max(c.md-mp,0))+' बाकी)':''))))})}
     var f=h('form',{class:'box',onsubmit:function(e){
       e.preventDefault();var a=num(amt.value);if(!(a>0)){err.textContent='राशि लिखें।';return}
       var months=Object.keys(ticks).filter(function(k){return ticks[k]}).sort();
+      var mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0),alloc={};
+      var other=(headsSel.reg?c.reg:0)+(headsSel.books?c.books:0)+(headsSel.dress?c.dress:0)+(headsSel.tuition&&c.mode==='yearly'?c.tuition:0);
+      var rem=headDefs.length?Math.max(a-other,0):a;
+      if(showMonths&&rem>0&&(months.length||mh>0)&&c.md>0){
+        var order=months.concat(mkeys(openSess).filter(function(k){return months.indexOf(k)<0&&!c.months[k]}));
+        order.forEach(function(k){if(rem<=0)return;var need=Math.max(c.md-num(c.mpaid[k]),0),x=Math.min(need,rem);if(x>0){alloc[k]=x;rem-=x}});
+        months=Object.keys(alloc).sort();
+      }
       var hl=headDefs.filter(function(d){return headsSel[d[0]]}).map(function(d){return d[1]});
-      var p={id:newId(),date:date.value||today(),ts:new Date().toISOString(),amount:a,months:months,heads:hl,mode:mode.value,receipt:rc.value.trim(),note:note.value.trim(),total:c.total,balance:c.total-c.paid-a};
+      var p={id:newId(),date:date.value||today(),ts:new Date().toISOString(),amount:a,months:months,alloc:alloc,heads:hl,mode:mode.value,receipt:rc.value.trim(),note:note.value.trim(),total:c.total,balance:c.total-c.paid-a};
       var cfg=clone(cfgOf(s));cfg.payments=(cfg.payments||[]).concat([p]);err.textContent='';
       saveSessCfg(s.id,openSess,cfg).then(function(){
         var auto='R'+pad(num(S.settings.nextReceipt)||1,4);
