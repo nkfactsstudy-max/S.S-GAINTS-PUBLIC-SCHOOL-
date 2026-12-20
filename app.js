@@ -173,6 +173,14 @@ function waLink(phone,text){var d=String(phone||'').replace(/\D/g,'');if(d.lengt
 var db=null,app=$('#app'),sheetRoot=$('#sheet-root'),tickers=[];
 function setRole(t){$('#role-sub').textContent=t.sub;var c=$('#role-chip');if(t.chip){c.hidden=false;c.textContent=t.chip}else c.hidden=true}
 function setSchool(n){if(n){$('#school-name').textContent=n;try{document.title=n+' – फीस डायरी'}catch(e){}}}
+function todayLine(){var d=new Date(),t='';try{t=d.toLocaleDateString('hi-IN',{month:'long',year:'numeric'})}catch(e){t=today().slice(0,7)}
+  return h('div',{class:'todaybar'},h('b',{},'आज: '+t),h('span',{},'चालू सत्र '+curSession()))}
+function downloadFile(name,data){var t=/\.pdf$/.test(name)?'application/pdf':/\.json$/.test(name)?'application/json':'text/csv';var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:t}));a.download=name;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}
+function receiptDownload(st,sess,p,school,cfg,btn,say){
+  var old=btn.textContent;btn.disabled=true;btn.textContent='बन रही है…';
+  receiptPdf(st,sess,p,school,cfg).then(function(buf){downloadFile('receipt-'+String(p.receipt||'x').replace(/[^A-Za-z0-9-]/g,'')+'-'+(st.roll||'x')+'.pdf',buf);say('रसीद डाउनलोड हो गई।')},
+    function(e){say('रसीद नहीं बन सकी'+(e&&e.message==='pdf-lib'?' (PDF टूल लोड नहीं हुआ, नेट देखें)':'')+'।')}).then(function(){btn.disabled=false;btn.textContent=old});
+}
 /* live clock: follows the phone's own date and time */
 (function(){
   var el=$('#clock'),lastDay=today();
@@ -304,7 +312,7 @@ function teacherView(myId,u){
     v.forEach(function(st){var c=calc((st.sessions||{})[filter.session],filter.session);tot+=c.total;paid+=c.paid});
     var tiles=h('div',{class:'tiles'});
     [[v.length,'विद्यार्थी'],[money(paid),'जमा'],[money(Math.max(tot-paid,0)),'बाकी']].forEach(function(t,ix){tiles.append(h('div',{class:'tile t'+ix},h('b',{},t[0]),h('span',{},t[1])))});
-    listBox.append(tiles);
+    listBox.append(todayLine(),tiles);
     if(!v.length){listBox.append(h('div',{class:'empty'},Object.keys(S.students).length?'कोई विद्यार्थी नहीं मिला। खोज बदलकर देखें।':'अभी कोई विद्यार्थी नहीं है। नीचे "+ विद्यार्थी जोड़ें" दबाकर पहला नाम लिखें।'));return}
     v.forEach(function(st){
       var c=calc((st.sessions||{})[filter.session],filter.session),right;
@@ -616,7 +624,7 @@ function parentView(email){
     if(!gotKids){main.append(h('div',{class:'empty'},'लोड हो रहा है…'));return}
     var ids=Object.keys(kids).sort(function(a,b){return (kids[a].name||'').localeCompare(kids[b].name||'')});
     if(!ids.length){main.append(h('div',{class:'empty'},'आपके Gmail '+email+' से कोई बच्चा जुड़ा नहीं है। स्कूल से कहें कि बच्चे के साथ यही Gmail दर्ज करें।'));return}
-    ids.forEach(function(id){drawKid(id,kids[id])});
+    main.append(todayLine());ids.forEach(function(id){drawKid(id,kids[id])});
   }
   function drawPlan(){
     var keys=Object.keys(pub.plans||{}).sort().reverse();
@@ -635,7 +643,8 @@ function parentView(email){
     card.append(h('div',{class:'tiles'},h('div',{class:'tile t0'},h('b',{},money(c.total)),h('span',{},'कुल फीस')),h('div',{class:'tile t1'},h('b',{},money(c.paid)),h('span',{},'जमा')),h('div',{class:'tile t2'},h('b',{},money(Math.max(c.due,0))),h('span',{},'बाकी'))),
       h('div',{style:'margin-bottom:8px'},h('span',{class:'pill '+stt[1]},stt[0])));
     if(c.configured){card.append(lineTable(c));var mg=monthGrid(cur,c);if(mg)card.append(mg)}else card.append(h('div',{class:'empty'},'इस सत्र की फीस अभी तय नहीं हुई।'));
-    card.append(h('h3',{},'जमा का इतिहास'),paymentsTable(c));
+    card.append(h('h3',{},'जमा का इतिहास'),paymentsTable(c,function(p){
+      if(p.void)return '';return h('button',{class:'small',onclick:function(e){receiptDownload(k,cur,p,pub.school||{},cfg,e.target,note)}},'रसीद PDF')}));
     main.append(card);
   }
   render();
