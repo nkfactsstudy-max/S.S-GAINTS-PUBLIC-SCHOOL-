@@ -74,6 +74,8 @@ function calc(cfg,sess){
   var reg=num(L.reg),books=num(L.books),monthly=num(L.monthly),tr=num(L.transport);
   var dress=(L.dress||[]).reduce(function(a,d){return a+num(d.amount)},0);
   var mk0=mkeys(sess),si=Math.max(mk0.indexOf(cfg.startMonth),0),nm=12-si,tmEff=Math.max(tm-si,0);
+  var full=cfg.kind==='old'&&mode==='monthly',earlier=0;
+  if(full){earlier=(monthly+tr)*si;nm=12;tmEff=tm}
   var tuition=mode==='yearly'?monthly*ym:monthly*nm,transport=tr*tmEff,disc=num(cfg.discount);
   var total=Math.max(reg+books+dress+tuition+transport-disc,0);
   var pays=(cfg.payments||[]).filter(function(p){return !p.void});
@@ -83,7 +85,7 @@ function calc(cfg,sess){
   var months={};Object.keys(mpaid).forEach(function(m){if(md>0?mpaid[m]>=md:mpaid[m]>0)months[m]=1});
   var el=elapsed(sess),dueNow=0;
   if(el>0){var must=reg+books+dress-disc+(mode==='yearly'?tuition:monthly*Math.max(el-si,0))+tr*Math.min(Math.max(el-si,0),tmEff);dueNow=Math.max(must-paid,0)}
-  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid,due:total-paid,months:months,mpaid:mpaid,md:md,kind:cfg.kind||'',start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
+  return {configured:!!cfg.lines,mode:mode,reg:reg,books:books,dress:dress,monthly:monthly,tr:tr,tuition:tuition,transport:transport,disc:disc,total:total,paid:paid+earlier,due:total-paid-earlier,earlier:earlier,earlyTxt:si>0?mname(mk0[0])+(si>1?' to '+mname(mk0[si-1]):''):'',months:months,mpaid:mpaid,md:md,kind:cfg.kind||'',start:mk0[si],si:si,nm:nm,tmEff:tmEff,dueNow:dueNow,pays:pays,ym:ym,tm:tm,L:L}
 }
 function statusOf(c){
   if(!c.configured)return ['Fee not set','p-warn'];
@@ -104,6 +106,7 @@ function lineTable(c){
   var tb=h('tbody');
   rows.forEach(function(r){tb.append(h('tr',{},h('td',{},r[0]),h('td',{class:'num'},r[1]<0?'− '+money(-r[1]):money(r[1]))))});
   tb.append(h('tr',{class:'tot'},h('td',{},'Total fee'),h('td',{class:'num'},money(c.total))));
+  if(c.earlier>0){tb.append(h('tr',{},h('td',{},'Already paid before this app ('+c.earlyTxt+')'),h('td',{class:'num'},'− '+money(c.earlier))),h('tr',{class:'tot'},h('td',{},'Balance counted in this app'),h('td',{class:'num'},money(c.total-c.earlier))))}
   return h('div',{class:'scroll'},h('table',{},tb));
 }
 function monthGrid(sess,c){
