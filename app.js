@@ -173,6 +173,9 @@ function waLink(phone,text){var d=String(phone||'').replace(/\D/g,'');if(d.lengt
 var db=null,app=$('#app'),sheetRoot=$('#sheet-root'),tickers=[];
 function setRole(t){$('#role-sub').textContent=t.sub;var c=$('#role-chip');if(t.chip){c.hidden=false;c.textContent=t.chip}else c.hidden=true}
 function setSchool(n){if(n){$('#school-name').textContent=n;try{document.title=n+' – Fee Diary'}catch(e){}}}
+var STD=['Play Group','Nursery','LKG','UKG'].concat([1,2,3,4,5,6,7,8,9,10,11,12].map(function(n){return 'Class '+n}));
+function clsRank(n){var i=STD.indexOf(n);return i<0?100:i}
+function sortCls(l){return l.map(function(x,i){return [x,i]}).sort(function(p,q){var a=clsRank(typeof p[0]==='string'?p[0]:p[0].n),b=clsRank(typeof q[0]==='string'?q[0]:q[0].n);return a-b||p[1]-q[1]}).map(function(p){return p[0]})}
 function todayLine(){var d=new Date(),t='';try{t=d.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}catch(e){t=today().slice(0,7)}
   return h('div',{class:'todaybar'},h('b',{},'Today: '+t),h('span',{},'Current session '+curSession()))}
 function downloadFile(name,data){var t=/\.pdf$/.test(name)?'application/pdf':/\.json$/.test(name)?'application/json':'text/csv';var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:t}));a.download=name;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}
@@ -201,7 +204,7 @@ function teacherView(myId,u){
   var tab='list',filter={q:'',cls:'',roll:'',session:curSession()},openId=null,openSess=null,sheetEls={},planDraft=null,planSess=null;
   var msg=h('div',{class:'msg',hidden:true}),nav=h('div',{class:'bnav'}),main=h('div'),loaded={};
   app.append(msg,main);document.body.append(nav);
-  var TABS=[['list','Student'],['plan','Fee list'],['more','More']];
+  var TABS=[['list','Students'],['plan','Fee list'],['more','More']];
   function renderNav(){
     nav.textContent='';
     var last=S.settings.lastBackup,bkDue=loaded.settings&&(!last||String(last).slice(0,7)!==today().slice(0,7));
@@ -216,7 +219,7 @@ function teacherView(myId,u){
   function plans(){return S.pub.plans||{}}
   function school(){return S.pub.school||{}}
   function sessionList(){var s={};s[curSession()]=1;Object.keys(plans()).forEach(function(k){s[k]=1});Object.keys(S.students).forEach(function(id){Object.keys(S.students[id].sessions||{}).forEach(function(k){s[k]=1})});return Object.keys(s).sort().reverse()}
-  function classList(){var l=[],seen={};var ks=Object.keys(plans()).sort().reverse();ks.forEach(function(k){(plans()[k].classes||[]).forEach(function(c){if(!seen[c.n]){seen[c.n]=1;l.push(c.n)}})});Object.keys(S.students).forEach(function(id){var c=S.students[id].cls;if(c&&!seen[c]){seen[c]=1;l.push(c)}});return l}
+  function classList(){var l=[],seen={};var ks=Object.keys(plans()).sort().reverse();ks.forEach(function(k){(plans()[k].classes||[]).forEach(function(c){if(!seen[c.n]){seen[c.n]=1;l.push(c.n)}})});Object.keys(S.students).forEach(function(id){var c=S.students[id].cls;if(c&&!seen[c]){seen[c]=1;l.push(c)}});return sortCls(l)}
   function planFor(s){return plans()[s]||null}
   function classRow(plan,cls){return plan&&(plan.classes||[]).filter(function(c){return c.n===cls})[0]||null}
 
@@ -311,7 +314,7 @@ function teacherView(myId,u){
     var v=visible(),tot=0,paid=0;
     v.forEach(function(st){var c=calc((st.sessions||{})[filter.session],filter.session);tot+=c.total;paid+=c.paid});
     var tiles=h('div',{class:'tiles'});
-    [[v.length,'Student'],[money(paid),'Paid'],[money(Math.max(tot-paid,0)),'Pending']].forEach(function(t,ix){tiles.append(h('div',{class:'tile t'+ix},h('b',{},t[0]),h('span',{},t[1])))});
+    [[v.length,'Students'],[money(paid),'Paid'],[money(Math.max(tot-paid,0)),'Pending']].forEach(function(t,ix){tiles.append(h('div',{class:'tile t'+ix},h('b',{},t[0]),h('span',{},t[1])))});
     listBox.append(todayLine(),tiles);
     if(!v.length){listBox.append(h('div',{class:'empty'},Object.keys(S.students).length?'No student found. Try changing the search.':'No students yet. Tap "+ Add student" below and write the first name.'));return}
     v.forEach(function(st){
@@ -498,12 +501,19 @@ function teacherView(myId,u){
       h('div',{class:'box'},h('h2',{},'School details (printed on receipts)'),h('div',{class:'grid'},h('div',{class:'field'},h('label',{for:'sc-n'},'School name'),sn),h('div',{class:'field'},h('label',{for:'sc-a'},'Address'),sa),h('div',{class:'field'},h('label',{for:'sc-d'},'Director'),sd),h('div',{class:'field'},h('label',{for:'sc-p'},'Phone'),sp))));
     function rowInput(obj,key,type,w){var i=h('input',{type:type||'text',value:obj[key]==null?'':obj[key],oninput:function(e){obj[key]=type==='number'?(e.target.value===''?null:Number(e.target.value)):e.target.value},'aria-label':key,style:w?'min-width:'+w:''});return i}
     function tbl(head,rows){return h('div',{class:'scroll'},h('table',{},h('thead',{},h('tr',{},head.map(function(x){return h('th',{},x)}))),h('tbody',{},rows)))}
+    function addClassBox(){
+      var have={};(P.classes||[]).forEach(function(c){have[c.n]=1});
+      var sel=h('select',{id:'ac-sel','aria-label':'Add class'},h('option',{value:''},'Choose class to add…'),STD.filter(function(n){return !have[n]}).map(function(n){return h('option',{value:n},n)}),h('option',{value:'__other'},'Other (type your own name)'));
+      function add(n){P.classes=P.classes||[];P.classes.push({n:n,reg:0,monthly:0,books:null});P.classes=sortCls(P.classes);renderPlan()}
+      return h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px'},sel,
+        h('button',{class:'small primary',onclick:function(){if(!sel.value)return;if(sel.value==='__other'){P.classes=P.classes||[];P.classes.push({n:'',reg:0,monthly:0,books:null});renderPlan()}else add(sel.value)}},'+ Add class'),
+        h('button',{class:'small',onclick:function(){STD.forEach(function(n){if(!have[n])(P.classes=P.classes||[]).push({n:n,reg:0,monthly:0,books:null})});P.classes=sortCls(P.classes);renderPlan()}},'Add all (Play Group to Class 12)'))}
     var cRows=(P.classes||[]).map(function(c,i){return h('tr',{},h('td',{},rowInput(c,'n','text','110px')),h('td',{},rowInput(c,'reg','number','70px')),h('td',{},rowInput(c,'monthly','number','70px')),h('td',{class:'num'},h('span',{},money(num(c.monthly)*(num(P.ym)||11)))),h('td',{},rowInput(c,'books','number','70px')),h('td',{},h('button',{class:'small danger',onclick:function(){P.classes.splice(i,1);renderPlan()}},'×')))});
     var dRows=(P.dress||[]).map(function(d,i){return h('tr',{},h('td',{},rowInput(d,'name','text','180px')),h('td',{},rowInput(d,'amount','number','80px')),h('td',{},h('button',{class:'small danger',onclick:function(){P.dress.splice(i,1);renderPlan()}},'×')))});
     var tRows=(P.transport||[]).map(function(d,i){return h('tr',{},h('td',{},rowInput(d,'name','text','150px')),h('td',{},rowInput(d,'amount','number','80px')),h('td',{},h('button',{class:'small danger',onclick:function(){P.transport.splice(i,1);renderPlan()}},'×')))});
     var ym=h('input',{id:'ym',type:'number',min:'1',max:'12',value:P.ym||11,oninput:function(e){P.ym=Number(e.target.value)||11}});
     main.append(h('div',{class:'box'},h('h2',{},'Class-wise fee'),h('div',{class:'field',style:'max-width:260px;margin-bottom:8px'},h('label',{for:'ym'},'Months of fee on yearly payment'),ym),
-      tbl(['Class','Registration ₹','Monthly ₹','Yearly ₹','Books ₹',''],cRows),h('div',{class:'actions'},h('button',{class:'small',onclick:function(){P.classes=P.classes||[];P.classes.push({n:'',reg:0,monthly:0,books:null});renderPlan()}},'+ Add class'))),
+      tbl(['Class','Registration ₹','Monthly ₹','Yearly ₹','Books ₹',''],cRows),h('div',{class:'actions'},addClassBox())),
       h('div',{class:'box'},h('h2',{},'Dress list'),tbl(['Item','Amount ₹',''],dRows),h('div',{class:'actions'},h('button',{class:'small',onclick:function(){P.dress=P.dress||[];P.dress.push({id:'d'+newId().slice(0,5),name:'',amount:0});renderPlan()}},'+ Add item'))),
       h('div',{class:'box'},h('h2',{},'Transport (village-wise, per month)'),tbl(['Village','Amount ₹/month',''],tRows),h('div',{class:'actions'},h('button',{class:'small',onclick:function(){P.transport=P.transport||[];P.transport.push({id:'v'+newId().slice(0,5),name:'',amount:0});renderPlan()}},'+ Add village'))));
     var err=h('div',{class:'sub',role:'alert'});
