@@ -142,7 +142,14 @@ function monthCards(sess,c){
       items.length?h('div',{class:'mpl'},lines(items)):null)}
   var ai=admissionInfo(c,pays),one=ai.one,op=ai.paid,ol=ai.left;
   if(one>0){
-    box.append(card(yearly?'Admission + yearly fee':'Admission fee','one '+(ol<=0?'ok':op>0?'part':'bad'),ol<=0?'Payment done ✓':'Due '+money(ol),one,op,ol,ai.items));
+    var ac=card(yearly?'Admission + yearly fee':'Admission fee','one '+(ol<=0?'ok':op>0?'part':'bad'),ol<=0?'Payment done ✓':'Due '+money(ol),one,op,ol,ai.items);
+    var pn={};pays.forEach(function(p){(p.heads||[]).forEach(function(n){pn[n]=1})});
+    var hd=[['Registration',c.reg],['Books',c.books]];((c.L||{}).dress||[]).forEach(function(d){if(num(d.amount)>0)hd.push(['Dress: '+d.name,num(d.amount)])});
+    if(yearly)hd.push(['Yearly fee',c.tuition]);
+    var rows=hd.filter(function(x){return x[1]>0}).map(function(x){var ok=ol<=0||pn[x[0]]||(/^Dress: /.test(x[0])&&pn['Dress']);return h('div',{class:'mp'},h('span',{},x[0]),h('span',{},ok?'Paid ✓':'Due'),h('b',{},money(x[1])))});
+    if(c.disc>0)rows.push(h('div',{class:'mp'},h('span',{},'Discount'),h('span',{}),h('b',{},'- '+money(c.disc))));
+    if(rows.length)ac.insertBefore(h('div',{class:'mpl'},rows),ac.children[2]||null);
+    box.append(ac);
   }
   if(!(yearly&&!c.tr)){
     var early=[];
