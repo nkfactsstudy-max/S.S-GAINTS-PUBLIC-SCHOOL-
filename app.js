@@ -377,7 +377,7 @@ function teacherView(myId,u){
     var ss=h('select',{id:'fses','aria-label':'Session',onchange:function(e){filter.session=e.target.value;drawList()}},sessionList().map(function(x){return h('option',{value:x},'Session '+x)}));ss.value=filter.session;
     drawChips();
     main.append(h('div',{class:'bar'},h('div',{class:'field',style:'flex:3 1 220px'},q),h('div',{class:'field',style:'flex:0 1 130px'},ss)),chipsEl,listBox,
-      h('button',{class:'fab primary',onclick:openAdd},'+ Add student'));
+      h('button',{class:'fab primary',onclick:function(){openAdd()}},'+ Add student'));
     drawList();
   }
   function drawList(){
@@ -406,8 +406,15 @@ function teacherView(myId,u){
     var s=h('div',{class:'sheet',role:'dialog','aria-label':title},h('div',{class:'top'},h('h2',{},title),h('button',{class:'small',onclick:closeSheet},'Close')),body);
     var bg=h('div',{class:'sheet-bg',onclick:function(e){if(e.target===bg)closeSheet()}},s);sheetRoot.append(bg);return s;
   }
-  function openAdd(){
+  var pendingKind={};
+  function openAdd(kind0){
     openId=null;var sess=filter.session;
+    if(!kind0){
+      sheet('Add student',h('div',{},h('div',{class:'sub'},'Who is this student?'),
+        h('div',{class:'kindgrid'},
+          h('button',{class:'kind k-new',onclick:function(){openAdd('new')}},h('b',{},'New admission'),h('span',{},'Admitted now. Registration, dress and total fee.')),
+          h('button',{class:'kind k-old',onclick:function(){openAdd('old')}},h('b',{},'Already registered'),h('span',{},'Already admitted and paying before. Only monthly fee from now.')))));
+      return}
     var cs=clsSelect('a-cls','');
     var err=h('div',{class:'sub',role:'alert'});
     var f=h('form',{onsubmit:function(e){e.preventDefault();
@@ -417,17 +424,17 @@ function teacherView(myId,u){
       if(dup&&!f.dataset.ok){err.textContent='A student with this class and roll already exists. Press "Save" again to add anyway.';f.dataset.ok='1';return}
       var id=newId();var o={};
       var data={id:id,name:name,father:$('#a-father').value.trim(),cls:cs.value,roll:roll,phone:ph,email:e1,email2:e2,parents:[e1,e2].filter(Boolean),createdAt:nowD().toISOString(),sessions:o};
-      db.doc('students/'+id).set(data).then(function(){logAct('add','New student: '+name+' ('+data.cls+', Roll '+roll+')');openStudent(id,sess)},function(){err.textContent='Could not save, please try again.'});
+      db.doc('students/'+id).set(data).then(function(){logAct('add',(kind0==='old'?'Existing student: ':'New admission: ')+name+' ('+data.cls+', Roll '+roll+')');pendingKind[id]=kind0;openStudent(id,sess)},function(){err.textContent='Could not save, please try again.'});
     }},
       h('div',{class:'grid'},field('a-name','Student name',{required:true}),field('a-father','Father\'s name'),h('div',{class:'field'},h('label',{for:'a-cls'},'Class'),cs),field('a-roll','Roll number',{inputmode:'numeric'}),field('a-email','Parent\'s Gmail (used to log in)',{type:'email',inputmode:'email',required:true,autocapitalize:'off'}),field('a-email2','Second Gmail (optional)',{type:'email',inputmode:'email',autocapitalize:'off'}),field('a-phone','Phone number (for WhatsApp receipt)',{inputmode:'tel'})),
-      h('div',{class:'sub',style:'margin-top:10px'},'Next step: choose New admission or Existing student and set up the fee.'),h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'Save and set up fee')),err);
-    sheet('New student',f);setTimeout(function(){var n=$('#a-name');if(n)n.focus()},50);
+      h('div',{class:'sub',style:'margin-top:10px'},(kind0==='old'?'Already registered student. ':'New admission. ')+'Next step: set up the fee.'),h('div',{class:'actions'},h('button',{class:'primary',type:'submit'},'Save and set up fee')),err);
+    sheet(kind0==='old'?'Already registered student':'New admission',f);setTimeout(function(){var n=$('#a-name');if(n)n.focus()},50);
   }
   function openStudent(id,sess){openId=id;openSess=sess||curSession();buildSheet()}
   var ticks={},headsSel={},amtTouched=false;
   function buildSheet(){
     var s=S.students[openId];if(!s){closeSheet();return}
-    ticks={};headsSel={};amtTouched=false;
+    ticks={};headsSel={};amtTouched=false;setupOpen=false;
     var body=h('div');sheetEls={head:h('div',{class:'box'}),par:h('div'),sess:h('div',{class:'sess'}),sum:h('div'),pay:h('div'),fee:h('div',{class:'box'})};
     sheetEls.form=h('div');
     body.append(sheetEls.head,sheetEls.par,sheetEls.sess,sheetEls.sum,sheetEls.form,sheetEls.fee,sheetEls.pay,h('div',{class:'actions'},
@@ -437,6 +444,11 @@ function teacherView(myId,u){
   }
   function cfgOf(s){return (s.sessions||{})[openSess]||null}
   function refreshSheet(){
+    refreshSheet0();
+    var k=pendingKind[openId],st=S.students[openId];
+    if(k&&st&&sheetEls.form&&!calc(cfgOf(st)||{},openSess).configured){delete pendingKind[openId];showSetup(st,k)}
+  }
+  function refreshSheet0(){
     var s=S.students[openId];if(!s){closeSheet();return}if(!sheetEls.head)return;
     sheetEls.head.textContent='';
     sheetEls.head.append(h('div',{},''+(s.cls||'-')+(s.roll?' · Roll '+s.roll:'')),s.father?h('div',{class:'sub'},'Father: '+s.father+(s.phone?' · Phone '+s.phone:'')):'');
@@ -475,16 +487,18 @@ function teacherView(myId,u){
         box.append(h('button',{class:'small danger',onclick:function(e){sure(e.target,'Sure, cancel?',function(){voidPay(s.id,openSess,p.id)})}},'Cancel'));
       }
       return box}));
-    sheetEls.form.textContent='';
-    if(c.configured)sheetEls.form.append(paymentForm(s,c));
+    if(!setupOpen){sheetEls.form.textContent='';
+    if(c.configured)sheetEls.form.append(paymentForm(s,c))}
   }
+  var setupOpen=false;
   function showSetup(s,kind0){
+    setupOpen=true;
     var cfg=cfgOf(s)||{};var cs={value:s.cls};var fs=feeSetup(function(){return s.cls},openSess,cfg,'s-',kind0);
     var err=h('div',{class:'sub',role:'alert'});
     sheetEls.form.textContent='';
     sheetEls.form.append(h('div',{class:'box'},h('h2',{},'Fee setup (session '+openSess+')'),fs.el,
-      h('div',{class:'actions'},h('button',{class:'primary',onclick:function(){var n=fs.read();n.payments=cfg.payments||[];if(cfg.admitted){n.admitted=true;n.admittedAt=cfg.admittedAt}saveSessCfg(s.id,openSess,n).then(function(){logAct('fee-setup',s.name+' · session '+openSess+' fee set/changed');refreshSheet()},function(){err.textContent='Could not save.'})}},'Save'),
-        h('button',{onclick:refreshSheet},'Keep it')),err));
+      h('div',{class:'actions'},h('button',{class:'primary',onclick:function(){var n=fs.read();n.payments=cfg.payments||[];if(cfg.admitted){n.admitted=true;n.admittedAt=cfg.admittedAt}saveSessCfg(s.id,openSess,n).then(function(){logAct('fee-setup',s.name+' · session '+openSess+' fee set/changed');setupOpen=false;refreshSheet()},function(){err.textContent='Could not save.'})}},'Save'),
+        h('button',{onclick:function(){setupOpen=false;refreshSheet()}},'Keep it')),err));
   }
   function moveToExisting(s){
     var cfg=clone(cfgOf(s));cfg.kind='old';cfg.admitted=true;cfg.admittedAt=today();
