@@ -506,11 +506,18 @@ function teacherView(myId,u){
     var mode=h('select',{id:'p-mode'},['Cash','UPI','Cheque','Bank transfer'].map(function(m){return h('option',{value:m},m)}));
     var rc=h('input',{id:'p-receipt',value:'R'+pad(num(S.settings.nextReceipt)||1,4)});
     var note=h('input',{id:'p-note'});
-    var headDefs=[['reg','Registration',c.reg],['books','Books',c.books],['dress','Dress',c.dress],['tuition',c.mode==='yearly'?'Yearly fee':'Monthly fee',c.monthly],['transport','Transport',c.tr]].filter(function(x){return x[2]>0&&!(c.admitted&&(x[0]==='reg'||x[0]==='books'||x[0]==='dress'))});
+    var paidNames={};(c.pays||[]).forEach(function(p){(p.heads||[]).forEach(function(n){paidNames[n]=1})});
+    var dressItems=((c.L||{}).dress||[]).filter(function(d){return num(d.amount)>0});
+    var headDefs=[['reg','Registration',c.reg,1],['books','Books',c.books,1]];
+    dressItems.forEach(function(d,i){headDefs.push(['dress'+i,'Dress: '+d.name,num(d.amount),1])});
+    headDefs.push(['tuition',c.mode==='yearly'?'Yearly fee':'Monthly fee',c.monthly,c.mode==='yearly'?1:0],['transport','Transport',c.tr,0]);
+    headDefs=headDefs.filter(function(x){return x[2]>0&&!(c.admitted&&x[3])});
+    headDefs.forEach(function(d){d.done=!!d[3]&&(paidNames[d[1]]||(/^Dress: /.test(d[1])&&paidNames['Dress']))});
+    function dressSel(){var s=0;dressItems.forEach(function(d,i){if(headsSel['dress'+i])s+=num(d.amount)});return s}
     function suggest(){
       var a=0,mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0);
       if(mh>0&&!Object.keys(ticks).some(function(k){return ticks[k]})){var fk=mkeys(openSess).filter(function(k){return k>=c.start&&!c.months[k]})[0];if(fk){ticks[fk]=true;var fc=document.getElementById('pm-'+fk);if(fc)fc.checked=true}}
-      if(headsSel.reg)a+=c.reg;if(headsSel.books)a+=c.books;if(headsSel.dress)a+=c.dress;
+      if(headsSel.reg)a+=c.reg;if(headsSel.books)a+=c.books;a+=dressSel();
       if(headsSel.tuition&&c.mode==='yearly')a+=c.tuition;
       Object.keys(ticks).filter(function(k){return ticks[k]}).forEach(function(k){a+=Math.max(mh-num(c.mpaid[k]),0)});
       if(!amtTouched&&a>0)amt.value=a;
@@ -519,7 +526,7 @@ function teacherView(myId,u){
     function computeAlloc(a){
       var months=Object.keys(ticks).filter(function(k){return ticks[k]}).sort();
       var mh=(headsSel.tuition&&c.mode==='monthly'?c.monthly:0)+(headsSel.transport?c.tr:0),alloc={};
-      var other=(headsSel.reg?c.reg:0)+(headsSel.books?c.books:0)+(headsSel.dress?c.dress:0)+(headsSel.tuition&&c.mode==='yearly'?c.tuition:0);
+      var other=(headsSel.reg?c.reg:0)+(headsSel.books?c.books:0)+dressSel()+(headsSel.tuition&&c.mode==='yearly'?c.tuition:0);
       var rem=headDefs.length?Math.max(a-other,0):a;
       if(showMonths&&rem>0&&(months.length||mh>0)&&c.md>0){
         var order=months.concat(mkeys(openSess).filter(function(k){return k>=c.start&&months.indexOf(k)<0&&!c.months[k]}));
@@ -536,7 +543,8 @@ function teacherView(myId,u){
       var after=Math.max(c.due-a,0);
       lines.push(h('div',{class:'pl-tot'},'Total pending after this payment: ',h('b',{},money(after))));
       prev.textContent='';lines.forEach(function(x){prev.append(x)});prev.hidden=false}
-    var heads=h('div',{class:'checks'},headDefs.map(function(d){var ck=h('input',{type:'checkbox',id:'ph-'+d[0],onchange:function(){headsSel[d[0]]=ck.checked;suggest()}});ck.checked=!!headsSel[d[0]];return h('label',{class:'ck'},ck,d[1]+' ('+money(d[2])+')')}));
+    var selAll=h('input',{type:'checkbox',id:'ph-all',onchange:function(){headDefs.forEach(function(d){if(d.done)return;headsSel[d[0]]=selAll.checked;var e=document.getElementById('ph-'+d[0]);if(e)e.checked=selAll.checked});amtTouched=false;suggest()}});
+    var heads=h('div',{class:'checks'},headDefs.filter(function(d){return !d.done}).length>1?h('label',{class:'ck allck'},selAll,'Select all fees'):null,headDefs.map(function(d){var ck=h('input',{type:'checkbox',id:'ph-'+d[0],disabled:!!d.done,onchange:function(){headsSel[d[0]]=ck.checked;if(!ck.checked)selAll.checked=false;suggest()}});ck.checked=!!headsSel[d[0]]&&!d.done;return h('label',{class:'ck'},ck,d[1]+' ('+money(d[2])+')'+(d.done?' · paid ✓':''))}));
     var mg=null;
     if(showMonths){mg=h('div',{class:'checks'});mkeys(openSess).forEach(function(k){if(k<c.start&&!c.mpaid[k])return;var paid=!!c.months[k],mp=num(c.mpaid[k]);var ck=h('input',{type:'checkbox',id:'pm-'+k,disabled:paid,onchange:function(){ticks[k]=ck.checked;suggest()}});ck.checked=paid||!!ticks[k];mg.append(h('label',{class:'ck'},ck,mname(k)+(paid?' ✓':(mp>0?' ('+money(Math.max(c.md-mp,0))+' pending)':''))))})}
     var f=h('form',{class:'box',onsubmit:function(e){
