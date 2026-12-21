@@ -231,12 +231,45 @@ async function receiptPdf(st,sess,p,school,cfg){
   doc.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',0,0,210,148);
   return doc.output('arraybuffer');
 }
-function waText(st,sess,p,school){
-  var L=['*'+(school.name||'School')+'*','Fee receipt '+(p.receipt||''),st.name+' ('+(st.cls||'-')+', Roll '+(st.roll||'-')+')','Date: '+fmtDate(p.date),
-    ((p.heads||[]).length?'Heads: '+p.heads.join(', ')+'\n':'')+((p.months||[]).length?'Months: '+p.months.map(mname).join(', ')+'\n':'')+'Paid: '+money(p.amount)];
-  if(p.total!=null)L.push('Session '+sess+' total fee: '+money(p.total)+' | Pending: '+money(Math.max(num(p.balance),0)));
-  L.push('Thank you');return L.join('\n');
+function feeCardText(st,sess,school,p){
+  var sch=school||{},cfg=(st.sessions||{})[sess]||null,c=calc(cfg,sess),LN='━━━━━━━━━━━━━━━━';
+  var L=[LN,'*'+(sch.name||'School')+'*'];
+  if(sch.address)L.push(sch.address);
+  if(sch.director)L.push('Director: '+sch.director);
+  if(sch.phones)L.push('Phone: '+sch.phones);
+  L.push(LN,p?'*FEE RECEIPT '+(p.receipt||'')+'*':'*FEE CARD*','Session '+sess+' · '+fmtDate(today()),LN,
+    '*Student:* '+(st.name||''));
+  if(st.father)L.push('*Father:* '+st.father);
+  L.push('*Class:* '+(st.cls||'-')+(st.roll?'  |  *Roll:* '+st.roll:''));
+  if(p){L.push(LN,'*Payment received*','Date: '+fmtDate(p.date),'Mode: '+(p.mode||'-'));
+    var det=[(p.heads||[]).join(', '),(p.months||[]).map(mname).join(', ')].filter(Boolean).join(' – ');if(det)L.push('For: '+det);
+    L.push('*Amount paid: '+money(p.amount)+'*')}
+  if(!c.configured){L.push(LN,'Fee details are not set yet.',LN,'Thank you');return L.join('\n')}
+  L.push(LN,'*Fee details*');
+  var yearly=c.mode==='yearly',ai=admissionInfo(c,c.pays),one=ai.one;
+  if(one>0){
+    var pn={};c.pays.forEach(function(q){(q.heads||[]).forEach(function(n){pn[n]=1})});
+    L.push('_Admission fee_');
+    var hd=[['Registration',c.reg],['Books',c.books]];((c.L||{}).dress||[]).forEach(function(d){if(num(d.amount)>0)hd.push(['Dress: '+d.name,num(d.amount)])});
+    if(yearly)hd.push(['Yearly fee',c.tuition]);
+    hd.filter(function(x){return x[1]>0}).forEach(function(x){var ok=ai.left<=0||pn[x[0]]||(/^Dress: /.test(x[0])&&pn['Dress']);L.push((ok?'✅ ':'🔴 ')+x[0]+': '+money(x[1])+(ok?' – Paid':' – Due'))});
+    if(c.disc>0)L.push('Discount: -'+money(c.disc));
+    L.push(ai.left<=0?'✅ Admission fee: *All paid*':'🔴 Admission fee due: *'+money(ai.left)+'*')}
+  if(!(yearly&&!c.tr)){
+    var cur=curMonthKey(),ml=[];
+    mkeys(sess).forEach(function(k){
+      var mp=num(c.mpaid[k]),left=Math.max(c.md-mp,0);
+      if(k<c.start&&!mp)return;
+      var nm=mname(k)+' '+k.slice(0,4);
+      if(c.months[k])ml.push('✅ '+nm+': Paid '+money(mp));
+      else if(mp>0&&k<=cur)ml.push('🟠 '+nm+': Paid '+money(mp)+', *Due '+money(left)+'*');
+      else if(k<=cur)ml.push('🔴 '+nm+': *Due '+money(left)+'*');
+    });
+    if(ml.length)L.push('_Monthly fee_'),ml.forEach(function(x){L.push(x)})}
+  L.push(LN,'Total fee: '+money(c.total),'Paid: '+money(c.paid),(c.dueNow>0?'🔴 *Due now: '+money(c.dueNow)+'*':'✅ *Due now: ₹0 – all clear*'),LN,'Thank you');
+  return L.join('\n');
 }
+function waText(st,sess,p,school){return feeCardText(st,sess,school,p)}
 function waLink(phone,text){var d=String(phone||'').replace(/\D/g,'');if(d.length===10)d='91'+d;if(d.length<11)return null;return 'https://wa.me/'+d+'?text='+encodeURIComponent(text)}
 
 var db=null,app=$('#app'),sheetRoot=$('#sheet-root'),tickers=[];
@@ -246,7 +279,7 @@ var STD=['Play Group','Nursery','LKG','UKG'].concat([1,2,3,4,5,6,7,8,9,10,11,12]
 function clsRank(n){var i=STD.indexOf(n);return i<0?100:i}
 function sortCls(l){return l.map(function(x,i){return [x,i]}).sort(function(p,q){var a=clsRank(typeof p[0]==='string'?p[0]:p[0].n),b=clsRank(typeof q[0]==='string'?q[0]:q[0].n);return a-b||p[1]-q[1]}).map(function(p){return p[0]})}
 function todayLine(){var d=nowD(),t='';try{t=d.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}catch(e){t=today().slice(0,7)}
-  var vb=h('button',{class:'small',style:'margin-left:8px;padding:2px 8px;font-size:.72rem',title:'Tap to reload the newest version',onclick:function(){vb.textContent='Updating...';var done=function(){location.reload()};try{(navigator.serviceWorker?navigator.serviceWorker.getRegistrations():Promise.resolve([])).then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}).then(function(){return window.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}):0}).then(done,done)}catch(e){done()}}},'v7 · Update');
+  var vb=h('button',{class:'small',style:'margin-left:8px;padding:2px 8px;font-size:.72rem',title:'Tap to reload the newest version',onclick:function(){vb.textContent='Updating...';var done=function(){location.reload()};try{(navigator.serviceWorker?navigator.serviceWorker.getRegistrations():Promise.resolve([])).then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}).then(function(){return window.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}):0}).then(done,done)}catch(e){done()}}},'v8 · Update');
   return h('div',{class:'todaybar'},h('b',{},'Today: '+t),h('span',{},'Current session '+curSession()),vb)}
 function downloadFile(name,data){var t=/\.pdf$/.test(name)?'application/pdf':/\.json$/.test(name)?'application/json':'text/csv';var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:t}));a.download=name;document.body.append(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}
 function receiptDownload(st,sess,p,school,cfg,btn,say){
@@ -306,8 +339,8 @@ function teacherView(myId,u){
     if(!force&&focused&&(tab==='plan'||tab==='bk'))return;
     renderNav();
     if(tab==='list'&&!force&&main.contains(listBox)){drawChips();drawList();return}
-    if(tab==='list')renderList();else if(tab==='plan')renderPlan();else if(tab==='arc')renderArchive();else if(tab==='log')renderLog();else if(tab==='bk')renderBackup();else renderMore();
-    if(['arc','log','bk'].indexOf(tab)>=0)main.prepend(h('button',{class:'small',style:'margin-bottom:10px',onclick:function(){tab='more';renderTab(true)}},'← Back'));
+    if(tab==='list')renderList();else if(tab==='plan')renderPlan();else if(tab==='due')renderDue();else if(tab==='arc')renderArchive();else if(tab==='log')renderLog();else if(tab==='bk')renderBackup();else renderMore();
+    if(['arc','log','bk','due'].indexOf(tab)>=0)main.prepend(h('button',{class:'small',style:'margin-bottom:10px',onclick:function(){tab='more';renderTab(true)}},'← Back'));
   }
   /* --- writing helpers --- */
   function logAct(action,text){return db.collection('log').add(Object.assign({at:nowD().toISOString(),by:myId,action:action,text:text},db.serverTs?{sat:db.serverTs()}:{})).catch(function(){})}
@@ -377,9 +410,20 @@ function teacherView(myId,u){
   }
   var listBox=h('div'),chipsEl=h('div',{class:'chips'});
   function drawChips(){chipsEl.textContent='';[''].concat(classList()).forEach(function(c){chipsEl.append(h('button',{class:filter.cls===c?'on':'',onclick:function(){filter.cls=c;drawChips();drawList()}},c||'All'))})}
+  function renderDue(){
+    main.textContent='';var sess=filter.session||curSession(),rows=[];
+    Object.keys(S.students).forEach(function(id){var st=S.students[id],cfg=(st.sessions||{})[sess];if(!cfg)return;var c=calc(cfg,sess);if(c.configured&&c.dueNow>0)rows.push({st:st,c:c})});
+    rows.sort(function(a,b){return (classList().indexOf(a.st.cls)-classList().indexOf(b.st.cls))||(num(a.st.roll)-num(b.st.roll))});
+    var tot=rows.reduce(function(a,r){return a+r.c.dueNow},0);
+    main.append(h('h2',{},'Fee reminders · session '+sess),h('div',{class:'sub'},rows.length+' students have fee due now · total '+money(tot)+'. The card is made automatically from the latest payments. Months turn red and show Due as soon as they start.'));
+    if(!rows.length)main.append(h('div',{class:'empty'},'No fee is due right now.'));
+    rows.forEach(function(r){var st=r.st,txt=feeCardText(st,sess,school()),wl=waLink(st.phone,txt);
+      main.append(h('div',{class:'box'},h('div',{style:'display:flex;justify-content:space-between;gap:8px'},h('b',{},st.name),h('b',{style:'color:#b91c1c'},'Due '+money(r.c.dueNow))),h('div',{class:'sub'},(st.cls||'-')+(st.roll?' · Roll '+st.roll:'')+(st.phone?'':' · no phone number')),
+        h('div',{class:'actions'},wl?h('a',{href:wl,target:'_blank',rel:'noopener',class:'chip',style:'text-decoration:none'},'Send on WhatsApp'):null,h('button',{class:'small',onclick:function(e){copyText(txt,e.target)}},'Copy card'))))});
+  }
   function renderMore(){
     main.textContent='';
-    [['arc','Archive','Removed students, you can bring them back from here'],['log','Log','Who changed what and when'],['bk','Backup','Keep a file safe every month']].forEach(function(t){
+    [['due','Fee reminders','Students with fee due now. Send each parent a ready fee card on WhatsApp'],['arc','Archive','Removed students, you can bring them back from here'],['log','Log','Who changed what and when'],['bk','Backup','Keep a file safe every month']].forEach(function(t){
       main.append(h('button',{class:'srow',onclick:function(){tab=t[0];renderTab(true)}},h('div',{class:'mid'},h('div',{class:'nm'},t[1]),h('div',{class:'sub'},t[2]))));
     });
   }
@@ -482,7 +526,9 @@ function teacherView(myId,u){
         h('button',{class:'kind k-old',onclick:function(){showSetup(s,'old')}},h('b',{},'Existing student'),h('span',{},'Already admitted and paid before on paper. Only monthly fee from now.')))));
     if(c.configured)sheetEls.fee.append(h('div',{class:'actions'},
       h('button',{onclick:function(){showSetup(s)}},'Change fee setup'),
-      c.configured&&planFor(openSess)?h('button',{onclick:function(e){sure(e.target,'Sure? This child\'s amounts will change to the new list rates',function(){applyPlanTo(s.id,openSess)})}},'Apply new list rates'):null));
+      c.configured&&planFor(openSess)?h('button',{onclick:function(e){sure(e.target,'Sure? This child\'s amounts will change to the new list rates',function(){applyPlanTo(s.id,openSess)})}},'Apply new list rates'):null,
+      h('button',{onclick:function(e){copyText(feeCardText(s,openSess,school()),e.target)}},'Copy fee card'),
+      (function(){var wl=waLink(s.phone,feeCardText(s,openSess,school()));return wl?h('a',{href:wl,target:'_blank',rel:'noopener',class:'chip',style:'text-decoration:none'},'Send fee card on WhatsApp'):null})()));
     if(c.configured&&c.kind!=='old'){var ai=admissionInfo(c,c.pays);
       sheetEls.fee.append(ai.left>0?h('div',{class:'box admbox'},h('b',{},'Admission fee not complete'),h('div',{class:'sub'},money(ai.left)+' of the admission fee is still due. When it is fully paid, a button will appear here to move this student to Existing student.'))
         :h('div',{class:'box admbox ready'},h('b',{},'Admission payment complete ✓'),h('div',{class:'sub'},'Move this student to Existing student. The admission fee stays in the record as paid, and the month-wise account continues.'),
