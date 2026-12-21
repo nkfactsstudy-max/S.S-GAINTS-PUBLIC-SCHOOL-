@@ -140,16 +140,19 @@ function monthCards(sess,c){
     return h('div',{class:'mcard '+state},h('div',{class:'mh'},h('b',{},title),tag?h('i',{},tag):null,h('span',{class:'mpill'},pill)),
       h('div',{class:'mnums'},h('span',{},'Fee ',h('b',{},money(fee))),h('span',{},'Paid ',h('b',{class:'g'},money(paid))),h('span',{},'Due ',h('b',{class:due>0?'r':'g'},money(due)))),
       items.length?h('div',{class:'mpl'},lines(items)):null)}
-  var ai=admissionInfo(c,pays),one=ai.one,op=ai.paid,ol=ai.left;
+  var ai=admissionInfo(c,pays),one=ai.one,op=ai.paid,ol=ai.left,admBox=null;
   if(one>0){
-    var ac=card(yearly?'Admission + yearly fee':'Admission fee','one '+(ol<=0?'ok':op>0?'part':'bad'),ol<=0?'Payment done ✓':'Due '+money(ol),one,op,ol,ai.items);
     var pn={};pays.forEach(function(p){(p.heads||[]).forEach(function(n){pn[n]=1})});
     var hd=[['Registration',c.reg],['Books',c.books]];((c.L||{}).dress||[]).forEach(function(d){if(num(d.amount)>0)hd.push(['Dress: '+d.name,num(d.amount)])});
-    if(yearly)hd.push(['Yearly fee',c.tuition]);
-    var rows=hd.filter(function(x){return x[1]>0}).map(function(x){var ok=ol<=0||pn[x[0]]||(/^Dress: /.test(x[0])&&pn['Dress']);return h('div',{class:'mp'},h('span',{},x[0]),h('span',{},ok?'Paid ✓':'Due'),h('b',{},money(x[1])))});
-    if(c.disc>0)rows.push(h('div',{class:'mp'},h('span',{},'Discount'),h('span',{}),h('b',{},'- '+money(c.disc))));
-    if(rows.length)ac.insertBefore(h('div',{class:'mpl'},rows),ac.children[2]||null);
-    box.append(ac);
+    if(yearly)hd.push(['Yearly fee ('+c.ym+' months)',c.tuition]);
+    var rows=hd.filter(function(x){return x[1]>0}).map(function(x){var nm0=x[0].indexOf('Yearly fee')===0?'Yearly fee':x[0];var ok=ol<=0||pn[nm0]||(/^Dress: /.test(nm0)&&pn['Dress']);
+      return h('div',{class:'hrow '+(ok?'hok':'hdue')},h('span',{class:'htick'},ok?'✓':'•'),h('span',{class:'hname'},x[0]),h('b',{},money(x[1])),h('span',{class:'hst'},ok?'Paid':'Due'))});
+    if(c.disc>0)rows.push(h('div',{class:'hrow'},h('span',{class:'htick'},'–'),h('span',{class:'hname'},'Discount'),h('b',{},'- '+money(c.disc)),h('span',{class:'hst'})));
+    admBox=h('div',{class:'mcard admfull one '+(ol<=0?'ok':op>0?'part':'bad')},
+      h('div',{class:'mh'},h('b',{},yearly?'Admission fee + yearly fee':'Admission fee'),h('span',{class:'mpill'},ol<=0?'All paid ✓':'Due '+money(ol))),
+      h('div',{class:'hlist'},rows),
+      h('div',{class:'mnums'},h('span',{},'Total ',h('b',{},money(one))),h('span',{},'Paid ',h('b',{class:'g'},money(op))),h('span',{},'Due ',h('b',{class:ol>0?'r':'g'},money(ol)))),
+      ai.items.length?h('div',{class:'mpl'},lines(ai.items)):null);
   }
   if(!(yearly&&!c.tr)){
     var early=[];
@@ -166,7 +169,7 @@ function monthCards(sess,c){
     });
     if(early.length&&!(c.kind==='old'&&!c.admitted))box.insertBefore(h('div',{class:'mearly'},mname(early[0])+(early.length>1?' to '+mname(early[early.length-1]):'')+': '+(c.kind==='old'&&!c.admitted?'paid earlier (before this app)':'before admission')),box.firstChild);
   }
-  return h('div',{},h('div',{class:'sub',style:'margin-top:10px'},'Month-wise fee'),box);
+  return h('div',{},admBox?h('div',{class:'sub',style:'margin-top:10px'},'Admission fee (paid at admission time)'):null,admBox,h('div',{class:'sub',style:'margin-top:12px'},'Month-wise fee'),box);
 }
 function paymentsTable(c,extra){
   if(!c.L||!(c.pays.length||(c.allPays&&c.allPays.length)))return h('div',{class:'empty'},'No fee has been paid in this session yet.');
