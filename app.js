@@ -337,7 +337,7 @@ function teacherView(myId,u){
     var regChecks=h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name)}));
     var modeField=h('div',{class:'field'},h('label',{for:idp+'mode'},'Payment method'),mode),regField=h('div',{class:'field'},h('label',{for:idp+'reg'},'Registration ₹'),iReg);
     function applyKind(init){kind=kindSel.value;var old=kind==='old',keep=init&&cfg.lines;
-      if(keep){}else if(old){sel.reg=false;ckReg.checked=false;sel.dress=[];ckDress.forEach(function(c){c.checked=false});mode.value='monthly'}else if(!cfg.lines){sel.reg=true;ckReg.checked=true}
+      if(keep){}else if(old){sel.reg=false;ckReg.checked=false;sel.dress=[];ckDress.forEach(function(c){c.checked=false});mode.value='monthly'}else if(!cfg.lines){sel.reg=true;ckReg.checked=true;sel.dress=(plan.dress||[]).map(function(d){return d.id});ckDress.forEach(function(c){c.checked=true})}
       regChecks.hidden=old;modeField.hidden=old;regField.hidden=old;
       kindInfo.textContent=old?'This child was admitted earlier and paid before on paper. Only the monthly fee (and transport) counts from the month you choose below. Earlier months will not show as pending.':'New admission: registration, optional dress, and the total fee for the session. Choose monthly or yearly payment.';
       if(!keep)fill()}
