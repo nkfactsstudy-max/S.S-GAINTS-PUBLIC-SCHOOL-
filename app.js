@@ -106,7 +106,6 @@ function lineTable(c){
   var tb=h('tbody');
   rows.forEach(function(r){tb.append(h('tr',{},h('td',{},r[0]),h('td',{class:'num'},r[1]<0?'− '+money(-r[1]):money(r[1]))))});
   tb.append(h('tr',{class:'tot'},h('td',{},'Total fee'),h('td',{class:'num'},money(c.total))));
-  if(c.earlier>0){tb.append(h('tr',{},h('td',{},'Already paid before this app ('+c.earlyTxt+')'),h('td',{class:'num'},'− '+money(c.earlier))),h('tr',{class:'tot'},h('td',{},'Balance counted in this app'),h('td',{class:'num'},money(c.total-c.earlier))))}
   return h('div',{class:'scroll'},h('table',{},tb));
 }
 function monthGrid(sess,c){
@@ -158,7 +157,7 @@ function monthCards(sess,c){
       else return;
       box.append(card(mname(k)+' '+k.slice(0,4),state+(isCur?' cur':''),pill,c.md,mp,left,items,isCur?'This month':''));
     });
-    if(early.length)box.insertBefore(h('div',{class:'mearly'},mname(early[0])+(early.length>1?' to '+mname(early[early.length-1]):'')+': '+(c.kind==='old'&&!c.admitted?'paid earlier (before this app)':'before admission')),box.firstChild);
+    if(early.length&&!(c.kind==='old'&&!c.admitted))box.insertBefore(h('div',{class:'mearly'},mname(early[0])+(early.length>1?' to '+mname(early[early.length-1]):'')+': '+(c.kind==='old'&&!c.admitted?'paid earlier (before this app)':'before admission')),box.firstChild);
   }
   return h('div',{},h('div',{class:'sub',style:'margin-top:10px'},'Month-wise fee'),box);
 }
