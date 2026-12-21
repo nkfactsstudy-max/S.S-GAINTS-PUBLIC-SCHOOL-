@@ -316,7 +316,7 @@ function teacherView(myId,u){
 
   /* --- fee setup component --- */
   function feeSetup(getCls,sess,cfg,idp,kind0){
-    cfg=cfg||{};var L=cfg.lines||{};var plan=planFor(sess)||{};
+    cfg=cfg||{};var L=cfg.lines||{};var _pk=Object.keys(plans()).sort(),plan=planFor(sess)||(_pk.length?plans()[_pk[_pk.length-1]]:null)||{},usedOther=!planFor(sess)&&_pk.length?_pk[_pk.length-1]:'';
     var kind=cfg.kind||kind0||(cfg.lines?(num(L.reg)>0?'new':'old'):'new');
     var sel={reg:cfg.sel?cfg.sel.reg:kind==='new',books:cfg.sel?cfg.sel.books:true,dress:(cfg.sel&&cfg.sel.dress)||[],village:(cfg.sel&&cfg.sel.village)||''};
     var startSel=h('select',{id:idp+'start'},mkeys(sess).map(function(k,ix){return h('option',{value:k},mname(k)+' '+k.slice(0,4))}));startSel.value=mkeys(sess).indexOf(cfg.startMonth)>=0?cfg.startMonth:(mkeys(sess).indexOf(today().slice(0,7))>=0?today().slice(0,7):mkeys(sess)[0]);
@@ -337,7 +337,7 @@ function teacherView(myId,u){
     }
     function onTick(){sel.reg=ckReg.checked;sel.books=false;sel.village=vil.value;sel.dress=ckDress.filter(function(c){return c.checked}).map(function(c){return c.dataset.did});fill()}
     [ckReg,ckBooks,vil].concat(ckDress).forEach(function(c){c.addEventListener('change',onTick)});
-    var regChecks=h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name)}));
+    var regChecks=h('div',{class:'checks'},h('label',{class:'ck'},ckReg,'Registration'),ckDress.map(function(c,i){return h('label',{class:'ck'},c,'Dress: '+plan.dress[i].name+' ('+money(plan.dress[i].amount)+')')}));
     var modeField=h('div',{class:'field'},h('label',{for:idp+'mode'},'Payment method'),mode),regField=h('div',{class:'field'},h('label',{for:idp+'reg'},'Registration ₹'),iReg);
     function applyKind(init){kind=kindSel.value;var old=kind==='old',keep=init&&cfg.lines;
       if(keep){}else if(old){sel.reg=false;ckReg.checked=false;sel.dress=[];ckDress.forEach(function(c){c.checked=false});mode.value='monthly'}else if(!cfg.lines){sel.reg=true;ckReg.checked=true;sel.dress=(plan.dress||[]).map(function(d){return d.id});ckDress.forEach(function(c){c.checked=true})}
@@ -348,7 +348,8 @@ function teacherView(myId,u){
     applyKind(true);
     var el=h('div',{},
       h('div',{class:'field'},h('label',{for:idp+'kind'},'Student type'),kindSel),kindInfo,
-      !planFor(sess)?h('div',{class:'msg'},'Session '+sess+' fee list is not ready yet. Create it in the "Fee list" tab and the rates will fill in automatically. Until then you can type amounts by hand.'):null,
+      usedOther?h('div',{class:'sub'},'Rates are taken from the latest fee list (session '+usedOther+'). Change any amount by hand if needed.'):null,
+      !planFor(sess)&&!usedOther?h('div',{class:'msg'},'Session '+sess+' fee list is not ready yet. Create it in the "Fee list" tab and the rates will fill in automatically. Until then you can type amounts by hand.'):null,
       h('div',{class:'grid'},modeField,h('div',{class:'field'},h('label',{for:idp+'vil'},'Transport (village)'),vil)),
       regChecks,
       h('div',{class:'grid'},
